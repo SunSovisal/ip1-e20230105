@@ -1,28 +1,51 @@
 <script setup lang="ts">
-import { fetchComments, fetchTicket } from '@/services/ticket'
-import type { Comment } from '@/types/comment'
+import CommentComposer from '@/components/CommentComposer.vue'
 import CommentItem from '@/components/CommentItem.vue'
-import type { Ticket } from '@/types/ticket'
 import { catalogPath } from '@/lib/catalog'
 import { priorityLabel, statusLabel } from '@/lib/labels'
+import { canChangeComment, canComment, canEditTicket, isStaff } from '@/lib/permissions'
 import { tagNodes } from '@/mock/tags'
+import {
+  addComment,
+  editComment,
+  fetchComments,
+  fetchTicket,
+  hideComment,
+  listAssignees,
+  TICKET_STATUSES,
+  TicketError,
+} from '@/services/ticket'
+import { useAuthStore } from '@/stores/auth'
+import { useTicketStore } from '@/stores/tickets'
+import type { Comment, CommentVisibility } from '@/types/comment'
+import type { Ticket, TicketStatus } from '@/types/ticket'
+import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
   id: string
 }>()
 
+const { currentUser } = storeToRefs(useAuthStore())
+const ticketStore = useTicketStore()
+
 const ticket = ref<Ticket | null>(null)
 const comments = ref<Comment[]>([])
 const loading = ref(true)
 const error = ref('')
 
+const staff = computed(() => isStaff(currentUser.value?.role))
+
 async function load() {
+  const user = currentUser.value
+  if (!user) return
   loading.value = true
   error.value = ''
   try {
     const id = Number(props.id)
-    ;[ticket.value, comments.value] = await Promise.all([fetchTicket(id), fetchComments(id)])
+    ticket.value = await fetchTicket(id, user)
+    comments.value = ticket.value ? await fetchComments(id, user) : []
+    resetWork()
   } catch {
     error.value = 'Could not load this ticket.'
   } finally {
@@ -34,18 +57,143 @@ const tagLabels = computed(() =>
   (ticket.value?.tagIds ?? []).map((id) => catalogPath(id, tagNodes)).filter(Boolean),
 )
 
+const canEdit = computed(
+  () => !!ticket.value && !!currentUser.value && canEditTicket(ticket.value, currentUser.value),
+)
+
+// staff actions bar
+const assignees = listAssignees()
+const workAssignee = ref<number | null>(null)
+const workStatus = ref<TicketStatus>('OPEN')
+const workSaving = ref(false)
+const workMessage = ref('')
+const workError = ref('')
+
+function resetWork() {
+  workAssignee.value = ticket.value?.assigneeId ?? null
+  workStatus.value = ticket.value?.status ?? 'OPEN'
+}
+
+const workChanged = computed(
+  () =>
+    !!ticket.value &&
+    (workAssignee.value !== ticket.value.assigneeId || workStatus.value !== ticket.value.status),
+)
+
+async function saveWork() {
+  if (!ticket.value) return
+  workSaving.value = true
+  workMessage.value = ''
+  workError.value = ''
+  try {
+    ticket.value = await ticketStore.setWork(ticket.value.id, {
+      assigneeId: workAssignee.value,
+      status: workStatus.value,
+    })
+    resetWork()
+    workMessage.value = 'Saved.'
+  } catch (err) {
+    workError.value = err instanceof TicketError ? err.message : 'Could not save.'
+  } finally {
+    workSaving.value = false
+  }
+}
+
+const composer = ref<InstanceType<typeof CommentComposer> | null>(null)
+const canPost = computed(
+  () => !!ticket.value && !!currentUser.value && canComment(ticket.value, currentUser.value),
+)
+const commentBusy = ref(false)
+const commentError = ref('')
+
+function allowedOn(comment: Comment) {
+  if (!ticket.value || !currentUser.value) return false
+  return canChangeComment(comment, ticket.value, comments.value, currentUser.value)
+}
+
+function replace(updated: Comment) {
+  comments.value = comments.value.map((item) => (item.id === updated.id ? updated : item))
+}
+
+async function runComment(action: () => Promise<void>) {
+  commentBusy.value = true
+  commentError.value = ''
+  try {
+    await action()
+  } catch (err) {
+    commentError.value = err instanceof TicketError ? err.message : 'Could not save the comment.'
+  } finally {
+    commentBusy.value = false
+  }
+}
+
+function onSubmit(body: string, visibility: CommentVisibility) {
+  return runComment(async () => {
+    if (!ticket.value || !currentUser.value) return
+    comments.value.push(await addComment(ticket.value.id, body, visibility, currentUser.value))
+    composer.value?.clear()
+  })
+}
+
+function onSave(id: number, body: string) {
+  return runComment(async () => {
+    if (currentUser.value) replace(await editComment(id, body, currentUser.value))
+  })
+}
+
+function onHide(id: number) {
+  return runComment(async () => {
+    if (currentUser.value) replace(await hideComment(id, currentUser.value))
+  })
+}
+
 watch(() => props.id, load, { immediate: true })
 </script>
 
 <template>
   <main class="page detail">
-    <RouterLink class="back" :to="{ name: 'tickets' }">← My tickets</RouterLink>
+    <RouterLink v-if="staff" class="back" :to="{ name: 'inbox' }">← Inbox</RouterLink>
+    <RouterLink v-else class="back" :to="{ name: 'tickets' }">← My tickets</RouterLink>
     <div v-if="loading" class="surface empty">Loading ticket…</div>
     <p v-else-if="error" class="banner banner-error">{{ error }}</p>
     <p v-else-if="!ticket" class="banner banner-error">Ticket not found.</p>
     <template v-else>
+      <form v-if="staff" class="surface work" @submit.prevent="saveWork">
+        <div class="field">
+          <label class="label" for="assignee">Assignee</label>
+          <select id="assignee" v-model="workAssignee" class="input">
+            <option :value="null">Unassigned</option>
+            <option v-for="person in assignees" :key="person.id" :value="person.id">
+              {{ person.name }}{{ person.id === currentUser?.id ? ' (me)' : '' }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="status">Status</label>
+          <select id="status" v-model="workStatus" class="input">
+            <option v-for="status in TICKET_STATUSES" :key="status" :value="status">
+              {{ statusLabel(status) }}
+            </option>
+          </select>
+        </div>
+        <button class="btn btn-primary" type="submit" :disabled="workSaving || !workChanged">
+          {{ workSaving ? 'Saving…' : 'Save' }}
+        </button>
+        <p v-if="workError" class="field-error work-note">{{ workError }}</p>
+        <p v-else-if="workMessage && !workChanged" class="muted work-note">{{ workMessage }}</p>
+      </form>
+
       <section class="surface panel">
-        <p class="muted mono">#{{ ticket.id }}</p>
+        <div class="head">
+          <p class="muted mono">#{{ ticket.id }}</p>
+          <RouterLink
+            v-if="canEdit"
+            class="btn btn-small"
+            :to="{ name: 'ticket-edit', params: { id: ticket.id } }"
+          >
+            Edit
+          </RouterLink>
+        </div>
         <h1 class="page-title">{{ ticket.title }}</h1>
         <div class="badges">
           <span class="badge" :class="`status-${ticket.status.toLowerCase()}`">
@@ -57,6 +205,12 @@ watch(() => props.id, load, { immediate: true })
           </span>
         </div>
         <dl class="meta">
+          <template v-if="staff">
+            <dt>Requester</dt>
+            <dd>
+              {{ ticket.requesterName }} <span class="muted">{{ ticket.requesterEmail }}</span>
+            </dd>
+          </template>
           <dt>Category</dt>
           <dd>{{ ticket.categoryPath }}</dd>
           <dt>Tags</dt>
@@ -82,8 +236,28 @@ watch(() => props.id, load, { immediate: true })
         <h2>
           Comments <span class="muted">{{ comments.length }}</span>
         </h2>
+        <p v-if="commentError" class="banner banner-error">{{ commentError }}</p>
         <p v-if="comments.length === 0" class="muted none">No comments yet.</p>
-        <CommentItem v-for="comment in comments" :key="comment.id" :comment="comment" />
+        <CommentItem
+          v-for="comment in comments"
+          :key="comment.id"
+          :comment="comment"
+          :can-edit="allowedOn(comment)"
+          :can-hide="allowedOn(comment)"
+          :busy="commentBusy"
+          @save="onSave"
+          @hide="onHide"
+        />
+        <CommentComposer
+          v-if="canPost"
+          ref="composer"
+          :allow-internal="staff"
+          :busy="commentBusy"
+          @submit="onSubmit"
+        />
+        <p v-else class="muted closed-note">
+          This ticket is closed. Open a new ticket if you still need help.
+        </p>
       </section>
     </template>
   </main>
@@ -106,9 +280,33 @@ watch(() => props.id, load, { immediate: true })
   color: var(--color-primary);
 }
 
+.work {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.work .field {
+  min-width: 180px;
+}
+
+.work-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .panel {
   padding: var(--space-5);
   margin-bottom: var(--space-4);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .badges {
@@ -156,7 +354,13 @@ h2 .muted {
   margin-left: 4px;
 }
 
+.closed-note {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-4);
+  margin-top: var(--space-2);
+}
+
 .none {
-  padding-top: var(--space-2);
+  padding: var(--space-2) 0;
 }
 </style>

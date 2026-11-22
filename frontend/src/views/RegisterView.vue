@@ -1,26 +1,39 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
+import { PASSWORD_MIN, validateRegister, type RegisterErrors } from '@/lib/authForm'
+import { homeRouteName } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { onMounted, ref } from 'vue'
 
 const auth = useAuthStore()
 const router = useRouter()
-const name = ref('')
-const email = ref('')
-const password = ref('')
+
+// the view owns the draft and field errors
+const draft = reactive({ name: '', email: '', password: '' })
+const fieldErrors = ref<RegisterErrors>({})
+const tried = ref(false)
 const submitting = ref(false)
 
 onMounted(() => {
   auth.error = ''
 })
 
+// quiet until the first submit, then check on every change
+watch(draft, () => {
+  if (tried.value) fieldErrors.value = validateRegister(draft)
+})
+
 async function onSubmit() {
+  tried.value = true
+  fieldErrors.value = validateRegister(draft)
+  if (Object.keys(fieldErrors.value).length > 0) return
   submitting.value = true
   try {
-    await auth.register({ name: name.value, email: email.value, password: password.value })
-    await router.push({ name: 'tickets' })
+    await auth.register({ name: draft.name, email: draft.email, password: draft.password })
+    await router.push({ name: homeRouteName(auth.currentUser?.role) })
   } catch {
+    // auth.error shows the banner, e.g. duplicate email
   } finally {
     submitting.value = false
   }
@@ -29,35 +42,79 @@ async function onSubmit() {
 
 <template>
   <main class="auth-page">
-    <form class="surface auth-card" @submit.prevent="onSubmit">
-      <p class="auth-brand"><img class="logo" :src="logo" alt="ITC" width="40" height="40" />Helpdesk</p>
+    <form class="surface auth-card" novalidate @submit.prevent="onSubmit">
+      <p class="auth-brand">
+        <img class="logo" :src="logo" alt="ITC" width="40" height="40" />Helpdesk
+      </p>
       <div>
         <h1 class="page-title">Register</h1>
         <p class="muted">New accounts are requester accounts.</p>
       </div>
       <p v-if="auth.error" class="banner banner-error">{{ auth.error }}</p>
-      <label class="field">
-        <span class="label">Name</span>
-        <input v-model="name" class="input" type="text" autocomplete="name" required />
-      </label>
-      <label class="field">
-        <span class="label">Email</span>
-        <input v-model="email" class="input" type="email" autocomplete="username" required />
-      </label>
-      <label class="field">
-        <span class="label">Password</span>
+      <div class="field">
+        <label class="label" for="register-name">Name</label>
         <input
-          v-model="password"
+          id="register-name"
+          v-model="draft.name"
           class="input"
+          :class="{ invalid: fieldErrors.name }"
+          type="text"
+          autocomplete="name"
+          :aria-invalid="!!fieldErrors.name"
+          aria-describedby="register-name-error"
+        />
+        <p v-if="fieldErrors.name" id="register-name-error" class="field-error">
+          {{ fieldErrors.name }}
+        </p>
+      </div>
+      <div class="field">
+        <label class="label" for="register-email">Email</label>
+        <input
+          id="register-email"
+          v-model="draft.email"
+          class="input"
+          :class="{ invalid: fieldErrors.email }"
+          type="email"
+          autocomplete="username"
+          :aria-invalid="!!fieldErrors.email"
+          aria-describedby="register-email-error"
+        />
+        <p v-if="fieldErrors.email" id="register-email-error" class="field-error">
+          {{ fieldErrors.email }}
+        </p>
+      </div>
+      <div class="field">
+        <label class="label" for="register-password">Password</label>
+        <input
+          id="register-password"
+          v-model="draft.password"
+          class="input"
+          :class="{ invalid: fieldErrors.password }"
           type="password"
           autocomplete="new-password"
-          required
+          :aria-invalid="!!fieldErrors.password"
+          aria-describedby="register-password-error"
         />
-      </label>
-      <button class="btn btn-primary" type="submit" :disabled="submitting">Create account</button>
+        <p v-if="fieldErrors.password" id="register-password-error" class="field-error">
+          {{ fieldErrors.password }}
+        </p>
+        <p v-else id="register-password-error" class="muted hint">
+          At least {{ PASSWORD_MIN }} characters.
+        </p>
+      </div>
+      <button class="btn btn-primary" type="submit" :disabled="submitting">
+        {{ submitting ? 'Creating…' : 'Create account' }}
+      </button>
     </form>
     <p class="auth-switch">
       Already registered? <RouterLink :to="{ name: 'login' }">Sign in</RouterLink>
     </p>
   </main>
 </template>
+
+<style scoped>
+.hint {
+  margin: 0;
+  font-size: 13px;
+}
+</style>

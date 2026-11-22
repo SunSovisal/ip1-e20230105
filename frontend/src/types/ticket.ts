@@ -12,7 +12,10 @@ export interface Ticket {
   tagIds: number[]
   description: string
   area?: string
+  requesterId: number
+  assigneeId: number | null
   assigneeName: string | null
+  // filled in by the service from the user list
   requesterName?: string
   requesterEmail?: string
 }

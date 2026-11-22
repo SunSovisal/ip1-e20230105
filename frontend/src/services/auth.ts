@@ -1,3 +1,4 @@
+import { validateLogin, validateRegister } from '@/lib/authForm'
 import { users as seedUsers } from '@/mock/users'
 import type { Account, Role, User } from '@/types/user'
 
@@ -50,6 +51,9 @@ export function readSession(): User | null {
 }
 
 export async function login(email: string, password: string): Promise<User> {
+  // bad body = 400, check before looking up the account
+  const problem = Object.values(validateLogin({ email, password }))[0]
+  if (problem) throw new AuthError(problem)
   const account = readUsers().find(
     (item) => item.email === email.trim().toLowerCase() && item.password === password,
   )
@@ -60,6 +64,9 @@ export async function login(email: string, password: string): Promise<User> {
 }
 
 export async function register(input: RegisterInput): Promise<User> {
+  // bad body = 400, first field message is the error
+  const problem = Object.values(validateRegister(input))[0]
+  if (problem) throw new AuthError(problem)
   const accounts = readUsers()
   const email = input.email.trim().toLowerCase()
   if (accounts.some((item) => item.email === email)) {

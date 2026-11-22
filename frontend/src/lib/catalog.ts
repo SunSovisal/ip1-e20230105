@@ -44,7 +44,7 @@ export interface CatalogTreeRow {
   depth: number
 }
 
-/** Nodes in tree order: each parent followed by its children, depth-first. */
+// parent first, then its children, depth first
 export function catalogTreeRows(nodes: CatalogNode[]): CatalogTreeRow[] {
   const rows: CatalogTreeRow[] = []
   const seen = new Set<number>()

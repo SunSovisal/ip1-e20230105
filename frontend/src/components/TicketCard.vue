@@ -4,6 +4,8 @@ import type { Ticket } from '@/types/ticket'
 
 const props = defineProps<{
   ticket: Ticket
+  // inbox shows who asked
+  showRequester?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -23,9 +25,11 @@ const emit = defineEmits<{
     </div>
     <h2>{{ props.ticket.title }}</h2>
     <p class="muted">{{ ticket.categoryPath }}</p>
+    <p v-if="showRequester" class="muted">{{ ticket.requesterName }}</p>
     <div class="card-foot">
       <span class="muted">
-        <span class="mono">#{{ ticket.id }}</span><template v-if="ticket.area"> · {{ ticket.area }}</template> ·
+        <span class="mono">#{{ ticket.id }}</span
+        ><template v-if="ticket.area"> · {{ ticket.area }}</template> ·
         {{ ticket.assigneeName || 'Unassigned' }}
       </span>
       <button class="btn btn-small" type="button" @click="emit('open', ticket.id)">Open</button>

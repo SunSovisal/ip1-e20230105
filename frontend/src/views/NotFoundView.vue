@@ -1,9 +1,22 @@
+<script setup lang="ts">
+import { isStaff } from '@/lib/permissions'
+import { useAuthStore } from '@/stores/auth'
+import { storeToRefs } from 'pinia'
+
+const { currentUser } = storeToRefs(useAuthStore())
+</script>
+
 <template>
   <main class="page narrow">
     <div class="surface empty notfound">
       <p class="code mono">404</p>
       <p>This page does not exist.</p>
-      <RouterLink class="btn btn-primary" :to="{ name: 'tickets' }">Back to my tickets</RouterLink>
+      <RouterLink v-if="isStaff(currentUser?.role)" class="btn btn-primary" :to="{ name: 'inbox' }">
+        Back to inbox
+      </RouterLink>
+      <RouterLink v-else class="btn btn-primary" :to="{ name: 'tickets' }">
+        Back to my tickets
+      </RouterLink>
     </div>
   </main>
 </template>

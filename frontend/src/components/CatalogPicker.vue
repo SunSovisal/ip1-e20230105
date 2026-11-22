@@ -122,7 +122,9 @@ function close() {
 
 function scrollToActive() {
   nextTick(() => {
-    const option = list.value?.querySelector<HTMLElement>(`#${CSS.escape(optionId(activeIndex.value))}`)
+    const option = list.value?.querySelector<HTMLElement>(
+      `#${CSS.escape(optionId(activeIndex.value))}`,
+    )
     option?.scrollIntoView?.({ block: 'nearest' })
   })
 }
@@ -185,7 +187,7 @@ function optionId(index: number) {
     <div
       class="box"
       :class="{ single: !multiple, invalid, 'has-value': !multiple && selected.length }"
-      @click="input?.focus(), show()"
+      @click="(input?.focus(), show())"
     >
       <template v-if="multiple">
         <span v-for="item in selected" :key="item.id" class="chip">
@@ -218,7 +220,14 @@ function optionId(index: number) {
         @input="show"
         @keydown="onKeydown"
       />
-      <svg v-if="!multiple" class="chevron" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
+      <svg
+        v-if="!multiple"
+        class="chevron"
+        width="10"
+        height="6"
+        viewBox="0 0 10 6"
+        aria-hidden="true"
+      >
         <path
           d="M1 1l4 4 4-4"
           fill="none"
