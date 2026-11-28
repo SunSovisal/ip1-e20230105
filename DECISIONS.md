@@ -17,3 +17,14 @@ One line per real design choice. Add a line when the choice changes the code or 
 - 2026-11-12: Theme follows the school (ITC) logo: primary `#0c4da2` sampled from `src/assets/logo.png`, cool greys and a deep navy top bar replace the teal and warm greys. The logo replaces the "H" mark in the top bar and on Sign in / Register, and is the favicon.
 - 2026-11-16: A requester cannot comment on a CLOSED ticket; staff still can. The spec (FR-11) sets no status rule. RESOLVED stays open to requester replies because a requester cannot reopen a ticket (FR-19), so a reply is their only way to say the fix did not work.
 - 2026-11-28: A forgotten password is reset by an admin (POST /users/:id/reset-password), not by email: the API generates a random temporary password and shows it to the admin once, because the part of the email before @ is only a student id for seeded accounts. The account email cannot be changed because the app sends no email.
+- 2026-11-28: A `role` field in the register body returns 400 (global ValidationPipe with forbidNonWhitelisted) instead of being ignored. FR-01 updated.
+- 2026-11-28: Register with an email that already exists returns 409.
+- 2026-11-28: Category and tag sibling names are unique, case-insensitive (409).
+- 2026-11-28: Two ticket list endpoints: GET /tickets/mine for anyone, GET /tickets for staff only (FR-15).
+- 2026-11-28: Hiding a comment is DELETE /comments/:id (soft delete, 204); a hidden comment is returned with body null and hidden true.
+- 2026-11-28: Register does not sign in: it returns the new user without a token, and the sign-in page opens with the email filled in.
+- 2026-11-28: Passwords are 8 to 72 characters (72 is the bcrypt limit).
+- 2026-11-28: Category and tag nodes cannot be moved: parentId is set only on create, so no loop check is needed (FR-28).
+- 2026-11-28: Any agent or admin comment, public or internal, ends the author's edit window; each comment carries canEdit for the caller.
+- 2026-11-28: Ticket lists are sorted newest first.
+- 2026-11-28: An admin can switch a user between REQUESTER and AGENT (PATCH /users/:id/role); admins come only from the seed, nobody changes their own role, and an agent with assigned tickets that are not closed stays an agent (FR-52).
