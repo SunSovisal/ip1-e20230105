@@ -26,7 +26,7 @@ const { currentUser } = storeToRefs(useAuthStore())
 
 // staff load every ticket, this page shows only your own
 const tickets = computed(() =>
-  loaded.value.filter((ticket) => ticket.requesterId === currentUser.value?.id),
+  loaded.value.filter((ticket) => ticket.requester.id === currentUser.value?.id),
 )
 const router = useRouter()
 

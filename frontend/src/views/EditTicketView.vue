@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TicketForm from '@/components/TicketForm.vue'
 import { statusLabel } from '@/lib/labels'
-import { canEditTicket } from '@/lib/permissions'
+import { canEditTicket, ownerOf } from '@/lib/permissions'
 import {
   cleanDraft,
   draftFromTicket,
@@ -12,7 +12,7 @@ import {
 import { fetchTicket, TicketError } from '@/services/ticket'
 import { useAuthStore } from '@/stores/auth'
 import { useTicketStore } from '@/stores/tickets'
-import type { Ticket } from '@/types/ticket'
+import type { TicketDetail } from '@/types/ticket'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -25,7 +25,7 @@ const router = useRouter()
 const store = useTicketStore()
 const { currentUser } = storeToRefs(useAuthStore())
 
-const ticket = ref<Ticket | null>(null)
+const ticket = ref<TicketDetail | null>(null)
 const draft = ref<TicketDraft | null>(null)
 const errors = ref<TicketErrors>({})
 const loading = ref(true)
@@ -33,7 +33,10 @@ const submitting = ref(false)
 const serverError = ref('')
 
 const allowed = computed(
-  () => !!ticket.value && !!currentUser.value && canEditTicket(ticket.value, currentUser.value),
+  () =>
+    !!ticket.value &&
+    !!currentUser.value &&
+    canEditTicket(ownerOf(ticket.value), currentUser.value),
 )
 
 async function load() {

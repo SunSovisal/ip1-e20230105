@@ -65,7 +65,7 @@ async function onMove(id: number, status: TicketStatus) {
   if (!ticket) return
   moveError.value = ''
   try {
-    await store.setWork(id, { assigneeId: ticket.assigneeId, status })
+    await store.setWork(id, { assigneeId: ticket.assignee?.id ?? null, status })
   } catch (err) {
     moveError.value = err instanceof TicketError ? err.message : 'Could not move the ticket.'
   }

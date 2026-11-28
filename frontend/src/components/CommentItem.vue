@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dateLabel } from '@/lib/labels'
 import type { Comment } from '@/types/comment'
 import { ref } from 'vue'
 
@@ -19,7 +20,7 @@ const editing = ref(false)
 const draft = ref('')
 
 function startEdit() {
-  draft.value = props.comment.body
+  draft.value = props.comment.body ?? ''
   editing.value = true
 }
 
@@ -33,13 +34,13 @@ function save() {
 <template>
   <article class="comment" :class="{ internal: comment.visibility === 'INTERNAL' }">
     <p class="meta">
-      <strong>{{ comment.authorName }}</strong>
+      <strong>{{ comment.author.name }}</strong>
       <span v-if="comment.visibility === 'INTERNAL'" class="badge status-in_progress"
         >Internal</span
       >
-      <span class="muted">{{ comment.createdAt }}</span>
-      <span v-if="comment.editedByName && !comment.hidden" class="muted">
-        · edited by {{ comment.editedByName }}
+      <span class="muted">{{ dateLabel(comment.createdAt) }}</span>
+      <span v-if="comment.editedBy && !comment.hidden" class="muted">
+        · edited by {{ comment.editedBy.name }}
       </span>
       <span v-if="!editing && (canEdit || canHide)" class="tools">
         <button v-if="canEdit" class="btn-link" type="button" :disabled="busy" @click="startEdit">

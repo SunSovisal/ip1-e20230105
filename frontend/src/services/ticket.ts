@@ -1,19 +1,25 @@
-import { categoryIdForPath } from '@/lib/catalog'
+import { catalogPath } from '@/lib/catalog'
 import {
   canChangeComment,
   canComment,
   canEditTicket,
   canSeeTicket,
   isStaff,
+  type OwnedTicket,
+  type ThreadComment,
 } from '@/lib/permissions'
 import { categoryNodes } from '@/mock/categories'
-import { comments as seedComments } from '@/mock/comments'
-import { tickets as seedTickets } from '@/mock/tickets'
+import { comments as seedComments, type CommentRow } from '@/mock/comments'
+import { tagNodes } from '@/mock/tags'
+import { tickets as seedTickets, type TicketRow } from '@/mock/tickets'
 import { listUsers } from '@/services/auth'
+import type { CatalogNode, CategoryRef } from '@/types/catalog'
 import type { Comment, CommentVisibility } from '@/types/comment'
-import type { Ticket, TicketPriority, TicketStatus } from '@/types/ticket'
-import type { User } from '@/types/user'
+import type { TicketDetail, TicketPriority, TicketStatus, TicketSummary } from '@/types/ticket'
+import type { User, UserRef } from '@/types/user'
 
+// This file plays the API until M3: it keeps database-shaped rows (mock/*.ts, docs/erd.dbml)
+// and answers in the API shapes from docs/api-contract.md, like the NestJS services will.
 const TICKETS_KEY = 'helpdesk.tickets'
 const COMMENTS_KEY = 'helpdesk.comments'
 
@@ -43,17 +49,26 @@ function hasKeys(item: unknown, keys: string[]): boolean {
   return !!item && typeof item === 'object' && keys.every((key) => key in item)
 }
 
-// old saves without requesterId or visibility fall back to the seed
-const tickets: Ticket[] = readList(
+// saves from before the database-row shape fall back to the seed
+const tickets: TicketRow[] = readList(
   TICKETS_KEY,
   () => seedTickets.map((ticket) => ({ ...ticket, tagIds: [...ticket.tagIds] })),
-  (item) => hasKeys(item, ['id', 'title', 'categoryId', 'tagIds', 'requesterId', 'assigneeId']),
+  (item) =>
+    hasKeys(item, [
+      'id',
+      'title',
+      'categoryId',
+      'tagIds',
+      'requesterId',
+      'assigneeId',
+      'createdAt',
+    ]),
 )
 
-const comments: Comment[] = readList(
+const comments: CommentRow[] = readList(
   COMMENTS_KEY,
   () => seedComments.map((comment) => ({ ...comment })),
-  (item) => hasKeys(item, ['id', 'ticketId', 'authorId', 'authorRole', 'visibility', 'body']),
+  (item) => hasKeys(item, ['id', 'ticketId', 'authorId', 'visibility', 'body', 'hiddenAt']),
 )
 
 function saveTickets() {
@@ -68,35 +83,101 @@ function delay<T>(value: T, ms = 300): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), ms))
 }
 
-function nowLabel(): string {
-  return new Date().toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+function now(): string {
+  return new Date().toISOString()
+}
+
+// ---- rows → API shapes (what Prisma includes + the service do in NestJS)
+
+function userRef(id: number): UserRef {
+  const user = listUsers().find((item) => item.id === id)
+  if (!user) return { id, name: 'Unknown', email: '', role: 'REQUESTER' }
+  return { id: user.id, name: user.name, email: user.email, role: user.role }
+}
+
+function categoryRef(id: number): CategoryRef {
+  const node = categoryNodes.find((item) => item.id === id)
+  if (!node) return { id, name: 'Unknown', parentId: null, active: false, path: 'Unknown' }
+  return { ...node, path: catalogPath(id, categoryNodes) }
+}
+
+function tagsOf(ids: number[]): CatalogNode[] {
+  return ids.flatMap((id) => {
+    const node = tagNodes.find((item) => item.id === id)
+    return node ? [{ ...node }] : []
   })
 }
 
-// copy with requester name and email, like an API join
-function present(ticket: Ticket): Ticket {
-  const requester = listUsers().find((user) => user.id === ticket.requesterId)
+function owned(row: TicketRow): OwnedTicket {
+  return { status: row.status, requesterId: row.requesterId }
+}
+
+function summary(row: TicketRow): TicketSummary {
   return {
-    ...ticket,
-    tagIds: [...ticket.tagIds],
-    requesterName: requester?.name ?? 'Unknown',
-    requesterEmail: requester?.email ?? '',
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    priority: row.priority,
+    area: row.area,
+    category: categoryRef(row.categoryId),
+    tags: tagsOf(row.tagIds),
+    requester: userRef(row.requesterId),
+    assignee: row.assigneeId == null ? null : userRef(row.assigneeId),
+    hasImage: false, // the mock does not store images
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }
 }
 
-function presentComment(comment: Comment): Comment {
-  return comment.hidden ? { ...comment, body: '' } : { ...comment }
+function threadOf(ticketId: number): ThreadComment[] {
+  const roles = new Map(listUsers().map((user) => [user.id, user.role]))
+  return comments
+    .filter((row) => row.ticketId === ticketId)
+    .map((row) => ({
+      id: row.id,
+      ticketId: row.ticketId,
+      authorId: row.authorId,
+      authorRole: roles.get(row.authorId) ?? 'REQUESTER',
+      visibility: row.visibility,
+      hidden: row.hiddenAt != null,
+    }))
+}
+
+function presentComment(row: CommentRow, ticket: TicketRow, actor: Actor): Comment {
+  const thread = threadOf(row.ticketId)
+  const self = thread.find((item) => item.id === row.id)
+  const hidden = row.hiddenAt != null
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    author: userRef(row.authorId),
+    visibility: row.visibility,
+    body: hidden ? null : row.body,
+    hidden,
+    createdAt: row.createdAt,
+    editedAt: row.editedAt,
+    editedBy: row.editedById == null ? null : userRef(row.editedById),
+    canEdit: !!self && canChangeComment(self, owned(ticket), thread, actor),
+  }
+}
+
+function detail(row: TicketRow, actor: Actor): TicketDetail {
+  const staff = isStaff(actor.role)
+  return {
+    ...summary(row),
+    description: row.description,
+    image: null,
+    comments: comments
+      .filter((c) => c.ticketId === row.id && (staff || c.visibility === 'PUBLIC'))
+      .sort((a, b) => a.id - b.id)
+      .map((c) => presentComment(c, row, actor)),
+  }
 }
 
 // not yours and not found give the same answer
-function visibleTicket(id: number, actor: Actor): Ticket {
+function visibleTicket(id: number, actor: Actor): TicketRow {
   const ticket = tickets.find((item) => item.id === id)
-  if (!ticket || !canSeeTicket(ticket, actor)) throw new TicketError('Ticket not found.')
+  if (!ticket || !canSeeTicket(owned(ticket), actor)) throw new TicketError('Ticket not found.')
   return ticket
 }
 
@@ -104,11 +185,18 @@ function requireStaff(actor: Actor) {
   if (!isStaff(actor.role)) throw new TicketError('Only agents and admins can do this.')
 }
 
+function activeCategory(id: number | null): number {
+  const node = categoryNodes.find((item) => item.id === id)
+  if (id == null || !node || !node.active) throw new TicketError('Choose an available category.')
+  return id
+}
+
+// request bodies, as in docs/api-contract.md
 export interface NewTicketInput {
   title: string
   description: string
   priority: TicketPriority
-  categoryPath: string
+  categoryId: number | null
   area: string
   tagIds: number[]
 }
@@ -120,50 +208,54 @@ export interface TicketWorkInput {
   status: TicketStatus
 }
 
-export function fetchTickets(actor: Actor): Promise<Ticket[]> {
-  return delay(tickets.filter((ticket) => canSeeTicket(ticket, actor)).map(present))
+export function fetchTickets(actor: Actor): Promise<TicketSummary[]> {
+  return delay(tickets.filter((ticket) => canSeeTicket(owned(ticket), actor)).map(summary))
 }
 
-export function fetchTicket(id: number, actor: Actor): Promise<Ticket | null> {
+export function fetchTicket(id: number, actor: Actor): Promise<TicketDetail | null> {
   const ticket = tickets.find((item) => item.id === id)
-  return delay(ticket && canSeeTicket(ticket, actor) ? present(ticket) : null)
+  return delay(ticket && canSeeTicket(owned(ticket), actor) ? detail(ticket, actor) : null)
 }
 
-export function createTicket(input: NewTicketInput, actor: Actor): Promise<Ticket> {
-  const ticket: Ticket = {
+export async function createTicket(input: NewTicketInput, actor: Actor): Promise<TicketDetail> {
+  const stamp = now()
+  const ticket: TicketRow = {
     id: Math.max(0, ...tickets.map((t) => t.id)) + 1,
     title: input.title,
     description: input.description,
     priority: input.priority,
     status: 'OPEN',
-    categoryPath: input.categoryPath,
-    categoryId: categoryIdForPath(input.categoryPath, categoryNodes) ?? 0,
+    categoryId: activeCategory(input.categoryId),
     tagIds: [...new Set(input.tagIds)],
-    area: input.area || undefined,
+    area: input.area || null,
     requesterId: actor.id,
     assigneeId: null,
-    assigneeName: null,
+    createdAt: stamp,
+    updatedAt: stamp,
   }
   tickets.push(ticket)
   saveTickets()
-  return delay(present(ticket))
+  return delay(detail(ticket, actor))
 }
 
 export async function updateTicket(
   id: number,
   input: TicketEditInput,
   actor: Actor,
-): Promise<Ticket> {
+): Promise<TicketDetail> {
   const ticket = visibleTicket(id, actor)
-  if (!canEditTicket(ticket, actor)) throw new TicketError('Only open tickets can be edited.')
+  if (!canEditTicket(owned(ticket), actor))
+    throw new TicketError('Only open tickets can be edited.')
   ticket.title = input.title
   ticket.description = input.description
-  ticket.categoryPath = input.categoryPath
-  ticket.categoryId = categoryIdForPath(input.categoryPath, categoryNodes) ?? ticket.categoryId
+  // a category already on the ticket may stay even if it is now inactive
+  ticket.categoryId =
+    input.categoryId === ticket.categoryId ? ticket.categoryId : activeCategory(input.categoryId)
   ticket.tagIds = [...new Set(input.tagIds)]
-  ticket.area = input.area || undefined
+  ticket.area = input.area || null
+  ticket.updatedAt = now()
   saveTickets()
-  return delay(present(ticket))
+  return delay(detail(ticket, actor))
 }
 
 // assign, status, or both. assigning an OPEN ticket makes it IN_PROGRESS
@@ -171,18 +263,16 @@ export async function updateTicketWork(
   id: number,
   input: TicketWorkInput,
   actor: Actor,
-): Promise<Ticket> {
+): Promise<TicketDetail> {
   requireStaff(actor)
   const ticket = visibleTicket(id, actor)
   if (!TICKET_STATUSES.includes(input.status)) throw new TicketError('Unknown status.')
 
-  let assigneeName: string | null = null
   if (input.assigneeId != null) {
     const assignee = listUsers().find((user) => user.id === input.assigneeId)
     if (!assignee || !isStaff(assignee.role)) {
       throw new TicketError('The assignee must be an agent or admin.')
     }
-    assigneeName = assignee.name
   }
 
   const newlyAssigned = input.assigneeId != null && input.assigneeId !== ticket.assigneeId
@@ -190,25 +280,16 @@ export async function updateTicketWork(
   if (newlyAssigned && ticket.status === 'OPEN' && status === 'OPEN') status = 'IN_PROGRESS'
 
   ticket.assigneeId = input.assigneeId
-  ticket.assigneeName = assigneeName
   ticket.status = status
+  ticket.updatedAt = now()
   saveTickets()
-  return delay(present(ticket))
+  return delay(detail(ticket, actor))
 }
 
-export function listAssignees(): User[] {
-  return listUsers().filter((user) => isStaff(user.role))
-}
-
-export async function fetchComments(ticketId: number, actor: Actor): Promise<Comment[]> {
-  visibleTicket(ticketId, actor)
-  const staff = isStaff(actor.role)
-  return delay(
-    comments
-      .filter((c) => c.ticketId === ticketId && (staff || c.visibility === 'PUBLIC'))
-      .sort((a, b) => a.id - b.id)
-      .map(presentComment),
-  )
+export function listAssignees(): UserRef[] {
+  return listUsers()
+    .filter((user) => isStaff(user.role))
+    .map((user) => userRef(user.id))
 }
 
 export async function addComment(
@@ -218,53 +299,57 @@ export async function addComment(
   actor: Actor,
 ): Promise<Comment> {
   const ticket = visibleTicket(ticketId, actor)
-  if (!canComment(ticket, actor)) throw new TicketError('This ticket is closed.')
+  if (!canComment(owned(ticket), actor)) throw new TicketError('This ticket is closed.')
   const text = body.trim()
   if (!text) throw new TicketError('Write a comment first.')
   if (visibility === 'INTERNAL') requireStaff(actor)
-  const comment: Comment = {
+  const comment: CommentRow = {
     id: Math.max(0, ...comments.map((c) => c.id)) + 1,
     ticketId,
     authorId: actor.id,
-    authorName: actor.name,
-    authorRole: actor.role,
     visibility,
     body: text,
-    createdAt: nowLabel(),
+    createdAt: now(),
+    editedAt: null,
+    editedById: null,
+    hiddenAt: null,
+    hiddenById: null,
   }
   comments.push(comment)
   saveComments()
-  return delay(presentComment(comment))
+  return delay(presentComment(comment, ticket, actor))
 }
 
-function changeableComment(commentId: number, actor: Actor): Comment {
+function changeableComment(commentId: number, actor: Actor): [CommentRow, TicketRow] {
   const comment = comments.find((c) => c.id === commentId)
   if (!comment) throw new TicketError('Comment not found.')
   const ticket = visibleTicket(comment.ticketId, actor)
   if (comment.visibility === 'INTERNAL' && !isStaff(actor.role)) {
     throw new TicketError('Comment not found.')
   }
-  if (!canChangeComment(comment, ticket, comments, actor)) {
+  if (!presentComment(comment, ticket, actor).canEdit) {
     throw new TicketError('This comment can no longer be changed.')
   }
-  return comment
+  return [comment, ticket]
 }
 
 export async function editComment(commentId: number, body: string, actor: Actor): Promise<Comment> {
-  const comment = changeableComment(commentId, actor)
+  const [comment, ticket] = changeableComment(commentId, actor)
   const text = body.trim()
   if (!text) throw new TicketError('A comment cannot be empty.')
   comment.body = text
-  comment.editedAt = nowLabel()
-  comment.editedByName = actor.name
+  comment.editedAt = now()
+  comment.editedById = actor.id
   saveComments()
-  return delay(presentComment(comment))
+  return delay(presentComment(comment, ticket, actor))
 }
 
-// text stays in storage (stand-in for the activity log) but is never returned
-export async function hideComment(commentId: number, actor: Actor): Promise<Comment> {
-  const comment = changeableComment(commentId, actor)
-  comment.hidden = true
+// DELETE /comments/:id answers 204: the text stays in storage (the activity log keeps it in
+// the real API) but is never returned again
+export async function hideComment(commentId: number, actor: Actor): Promise<void> {
+  const [comment] = changeableComment(commentId, actor)
+  comment.hiddenAt = now()
+  comment.hiddenById = actor.id
   saveComments()
-  return delay(presentComment(comment))
+  await delay(undefined)
 }

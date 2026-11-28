@@ -59,3 +59,38 @@ export function validateLogin(draft: LoginDraft): LoginErrors {
   if (!draft.password) errors.password = 'Enter your password.'
   return errors
 }
+
+export interface ChangePasswordDraft {
+  newPassword: string
+  confirmPassword: string
+}
+
+export type ChangePasswordErrors = Partial<Record<keyof ChangePasswordDraft, string>>
+
+// The preset password is the part of the email before @ (e20230105@gmail.com → e20230105)
+export function presetPasswordFor(email: string): string {
+  return email.trim().toLowerCase().split('@')[0] ?? ''
+}
+
+export function validateChangePassword(
+  draft: ChangePasswordDraft,
+  email: string,
+): ChangePasswordErrors {
+  const errors: ChangePasswordErrors = {}
+  const password = draft.newPassword
+  if (!password) errors.newPassword = 'Choose a new password.'
+  else if (password.length < PASSWORD_MIN) {
+    errors.newPassword = `Password must be at least ${PASSWORD_MIN} characters.`
+  } else if (password.length > PASSWORD_MAX) {
+    errors.newPassword = `Password must be at most ${PASSWORD_MAX} characters.`
+  } else if (password.trim() !== password) {
+    errors.newPassword = 'Password cannot start or end with a space.'
+  } else if (password.toLowerCase() === presetPasswordFor(email)) {
+    errors.newPassword = 'Choose a password that is not your student id.'
+  }
+
+  if (!draft.confirmPassword) errors.confirmPassword = 'Type the new password again.'
+  else if (draft.confirmPassword !== password)
+    errors.confirmPassword = 'The passwords do not match.'
+  return errors
+}

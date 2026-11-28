@@ -3,12 +3,11 @@ import CommentComposer from '@/components/CommentComposer.vue'
 import CommentItem from '@/components/CommentItem.vue'
 import { catalogPath } from '@/lib/catalog'
 import { priorityLabel, statusLabel } from '@/lib/labels'
-import { canChangeComment, canComment, canEditTicket, isStaff } from '@/lib/permissions'
+import { canComment, canEditTicket, isStaff, ownerOf } from '@/lib/permissions'
 import { tagNodes } from '@/mock/tags'
 import {
   addComment,
   editComment,
-  fetchComments,
   fetchTicket,
   hideComment,
   listAssignees,
@@ -18,7 +17,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { useTicketStore } from '@/stores/tickets'
 import type { Comment, CommentVisibility } from '@/types/comment'
-import type { Ticket, TicketStatus } from '@/types/ticket'
+import type { TicketDetail, TicketStatus } from '@/types/ticket'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
@@ -29,7 +28,7 @@ const props = defineProps<{
 const { currentUser } = storeToRefs(useAuthStore())
 const ticketStore = useTicketStore()
 
-const ticket = ref<Ticket | null>(null)
+const ticket = ref<TicketDetail | null>(null)
 const comments = ref<Comment[]>([])
 const loading = ref(true)
 const error = ref('')
@@ -43,8 +42,7 @@ async function load() {
   error.value = ''
   try {
     const id = Number(props.id)
-    ticket.value = await fetchTicket(id, user)
-    comments.value = ticket.value ? await fetchComments(id, user) : []
+    show(await fetchTicket(id, user))
     resetWork()
   } catch {
     error.value = 'Could not load this ticket.'
@@ -53,12 +51,21 @@ async function load() {
   }
 }
 
+// GET /tickets/:id includes the comments, so one answer fills the whole page
+function show(detail: TicketDetail | null) {
+  ticket.value = detail
+  comments.value = detail?.comments ?? []
+}
+
 const tagLabels = computed(() =>
-  (ticket.value?.tagIds ?? []).map((id) => catalogPath(id, tagNodes)).filter(Boolean),
+  (ticket.value?.tags ?? []).map((tag) => catalogPath(tag.id, tagNodes)).filter(Boolean),
 )
 
 const canEdit = computed(
-  () => !!ticket.value && !!currentUser.value && canEditTicket(ticket.value, currentUser.value),
+  () =>
+    !!ticket.value &&
+    !!currentUser.value &&
+    canEditTicket(ownerOf(ticket.value), currentUser.value),
 )
 
 // staff actions bar
@@ -70,14 +77,15 @@ const workMessage = ref('')
 const workError = ref('')
 
 function resetWork() {
-  workAssignee.value = ticket.value?.assigneeId ?? null
+  workAssignee.value = ticket.value?.assignee?.id ?? null
   workStatus.value = ticket.value?.status ?? 'OPEN'
 }
 
 const workChanged = computed(
   () =>
     !!ticket.value &&
-    (workAssignee.value !== ticket.value.assigneeId || workStatus.value !== ticket.value.status),
+    (workAssignee.value !== (ticket.value.assignee?.id ?? null) ||
+      workStatus.value !== ticket.value.status),
 )
 
 async function saveWork() {
@@ -86,10 +94,12 @@ async function saveWork() {
   workMessage.value = ''
   workError.value = ''
   try {
-    ticket.value = await ticketStore.setWork(ticket.value.id, {
-      assigneeId: workAssignee.value,
-      status: workStatus.value,
-    })
+    show(
+      await ticketStore.setWork(ticket.value.id, {
+        assigneeId: workAssignee.value,
+        status: workStatus.value,
+      }),
+    )
     resetWork()
     workMessage.value = 'Saved.'
   } catch (err) {
@@ -101,18 +111,16 @@ async function saveWork() {
 
 const composer = ref<InstanceType<typeof CommentComposer> | null>(null)
 const canPost = computed(
-  () => !!ticket.value && !!currentUser.value && canComment(ticket.value, currentUser.value),
+  () =>
+    !!ticket.value && !!currentUser.value && canComment(ownerOf(ticket.value), currentUser.value),
 )
 const commentBusy = ref(false)
 const commentError = ref('')
 
-function allowedOn(comment: Comment) {
-  if (!ticket.value || !currentUser.value) return false
-  return canChangeComment(comment, ticket.value, comments.value, currentUser.value)
-}
-
-function replace(updated: Comment) {
-  comments.value = comments.value.map((item) => (item.id === updated.id ? updated : item))
+// a new comment can lock older ones (canEdit), so reload the thread after each change
+async function reloadComments() {
+  if (!ticket.value || !currentUser.value) return
+  show(await fetchTicket(ticket.value.id, currentUser.value))
 }
 
 async function runComment(action: () => Promise<void>) {
@@ -130,20 +138,25 @@ async function runComment(action: () => Promise<void>) {
 function onSubmit(body: string, visibility: CommentVisibility) {
   return runComment(async () => {
     if (!ticket.value || !currentUser.value) return
-    comments.value.push(await addComment(ticket.value.id, body, visibility, currentUser.value))
+    await addComment(ticket.value.id, body, visibility, currentUser.value)
     composer.value?.clear()
+    await reloadComments()
   })
 }
 
 function onSave(id: number, body: string) {
   return runComment(async () => {
-    if (currentUser.value) replace(await editComment(id, body, currentUser.value))
+    if (!currentUser.value) return
+    await editComment(id, body, currentUser.value)
+    await reloadComments()
   })
 }
 
 function onHide(id: number) {
   return runComment(async () => {
-    if (currentUser.value) replace(await hideComment(id, currentUser.value))
+    if (!currentUser.value) return
+    await hideComment(id, currentUser.value)
+    await reloadComments()
   })
 }
 
@@ -208,11 +221,11 @@ watch(() => props.id, load, { immediate: true })
           <template v-if="staff">
             <dt>Requester</dt>
             <dd>
-              {{ ticket.requesterName }} <span class="muted">{{ ticket.requesterEmail }}</span>
+              {{ ticket.requester.name }} <span class="muted">{{ ticket.requester.email }}</span>
             </dd>
           </template>
           <dt>Category</dt>
-          <dd>{{ ticket.categoryPath }}</dd>
+          <dd>{{ ticket.category.path }}</dd>
           <dt>Tags</dt>
           <dd>
             <template v-if="tagLabels.length">{{ tagLabels.join(', ') }}</template>
@@ -225,7 +238,7 @@ watch(() => props.id, load, { immediate: true })
           </dd>
           <dt>Assignee</dt>
           <dd>
-            <template v-if="ticket.assigneeName">{{ ticket.assigneeName }}</template>
+            <template v-if="ticket.assignee">{{ ticket.assignee.name }}</template>
             <span v-else class="muted">Unassigned</span>
           </dd>
         </dl>
@@ -242,8 +255,8 @@ watch(() => props.id, load, { immediate: true })
           v-for="comment in comments"
           :key="comment.id"
           :comment="comment"
-          :can-edit="allowedOn(comment)"
-          :can-hide="allowedOn(comment)"
+          :can-edit="comment.canEdit"
+          :can-hide="comment.canEdit"
           :busy="commentBusy"
           @save="onSave"
           @hide="onHide"

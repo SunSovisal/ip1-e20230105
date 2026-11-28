@@ -9,12 +9,12 @@ import {
   type TicketWorkInput,
 } from '@/services/ticket'
 import { useAuthStore } from '@/stores/auth'
-import type { Ticket } from '@/types/ticket'
+import type { TicketSummary } from '@/types/ticket'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 export const useTicketStore = defineStore('tickets', () => {
-  const tickets = ref<Ticket[]>([])
+  const tickets = ref<TicketSummary[]>([])
   const loading = ref(false)
   const error = ref('')
   const auth = useAuthStore()
@@ -25,7 +25,7 @@ export const useTicketStore = defineStore('tickets', () => {
   }
 
   // replace the ticket with the same id, or add it
-  function remember(ticket: Ticket) {
+  function remember<T extends TicketSummary>(ticket: T): T {
     const index = tickets.value.findIndex((item) => item.id === ticket.id)
     if (index === -1) tickets.value.push(ticket)
     else tickets.value[index] = ticket

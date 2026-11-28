@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import TicketCard from '@/components/TicketCard.vue'
 import { statusLabel } from '@/lib/labels'
-import type { Ticket, TicketStatus } from '@/types/ticket'
+import type { TicketStatus, TicketSummary } from '@/types/ticket'
 import { ref } from 'vue'
 
 const props = defineProps<{
   status: TicketStatus
-  tickets: Ticket[]
+  tickets: TicketSummary[]
 }>()
 
 const emit = defineEmits<{

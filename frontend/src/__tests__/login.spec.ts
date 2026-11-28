@@ -20,20 +20,19 @@ describe('login service', () => {
   beforeEach(() => localStorage.clear())
 
   it('refuses a bad body before looking up the account', async () => {
-    await expect(login('agent', 'agent123')).rejects.toThrow(/valid email/)
-    await expect(login('agent@helpdesk.test', '')).rejects.toThrow('Enter your password.')
+    await expect(login('agent', 'e20230105')).rejects.toThrow(/valid email/)
+    await expect(login('e20230105@gmail.com', '')).rejects.toThrow('Enter your password.')
   })
 
   it('gives one message for a wrong password or an unknown email', async () => {
-    await expect(login('agent@helpdesk.test', 'nope')).rejects.toThrow('Wrong email or password.')
-    await expect(login('nobody@helpdesk.test', 'agent123')).rejects.toThrow(
-      'Wrong email or password.',
-    )
+    await expect(login('e20230105@gmail.com', 'nope')).rejects.toThrow('Wrong email or password.')
+    await expect(login('nobody@gmail.com', 'e20230105')).rejects.toThrow('Wrong email or password.')
   })
 
   it('signs in with trimmed, any-case email and saves no password', async () => {
-    const user = await login(' Agent@Helpdesk.test ', 'agent123')
+    const user = await login(' E20230105@Gmail.com ', 'e20230105')
     expect(user.role).toBe('AGENT')
-    expect(localStorage.getItem('helpdesk.session')).not.toContain('agent123')
+    expect(user.mustChangePassword).toBe(true)
+    expect(localStorage.getItem('helpdesk.session')).not.toContain('"password"')
   })
 })

@@ -1,4 +1,4 @@
-import { login } from '@/services/auth'
+import { changePassword, login } from '@/services/auth'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -36,8 +36,29 @@ describe('App', () => {
     expect(view.text()).toContain('Sign in')
   })
 
+  // seeded accounts start with their preset password, so they change it first
+  async function signInAs(email: string) {
+    const user = await login(email, email.split('@')[0] ?? '')
+    await changePassword(user.id, {
+      newPassword: 'new-password-1',
+      confirmPassword: 'new-password-1',
+    })
+  }
+
+  it('shows only the change-password screen until the preset password is replaced', async () => {
+    await login('e20230001@gmail.com', 'e20230001')
+    await router.push('/tickets')
+    await router.isReady()
+    const view = mountApp()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('change-password')
+    expect(view.text()).toContain('Choose a new password')
+    expect(view.text()).not.toContain('My tickets')
+  })
+
   it('shows the shell after sign in', async () => {
-    await login('requester@helpdesk.test', 'requester123')
+    await signInAs('e20230001@gmail.com')
     await router.push('/tickets')
     await router.isReady()
     const view = mountApp()
@@ -50,7 +71,7 @@ describe('App', () => {
   })
 
   it('shows Staff for an admin and returns to sign in on sign out', async () => {
-    await login('admin@helpdesk.test', 'admin123')
+    await signInAs('e20230002@gmail.com')
     await router.push('/tickets')
     await router.isReady()
     const view = mountApp()

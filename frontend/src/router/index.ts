@@ -19,6 +19,11 @@ const router = createRouter({
       meta: { guest: true },
     },
     {
+      path: '/change-password',
+      name: 'change-password',
+      component: () => import('@/views/ChangePasswordView.vue'),
+    },
+    {
       path: '/tickets',
       name: 'tickets',
       component: () => import('@/views/TicketListView.vue'),
@@ -67,6 +72,11 @@ router.beforeEach((to) => {
     return true
   }
   if (!user) return { name: 'login' }
+  // a seeded account with its preset password sees only the change-password screen (FR-50)
+  if (user.mustChangePassword) {
+    return to.name === 'change-password' ? true : { name: 'change-password' }
+  }
+  if (to.name === 'change-password') return { name: homeRouteName(user.role) }
   if (to.meta.staff && !isStaff(user.role)) return { name: 'tickets' }
   if (to.meta.admin && user.role !== 'ADMIN') return { name: homeRouteName(user.role) }
   return true

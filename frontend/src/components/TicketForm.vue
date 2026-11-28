@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import CatalogPicker from '@/components/CatalogPicker.vue'
-import { catalogPath, categoryIdForPath } from '@/lib/catalog'
 import type { TicketDraft, TicketErrors } from '@/lib/ticketForm'
 import { categoryNodes } from '@/mock/categories'
 import { tagNodes } from '@/mock/tags'
@@ -41,11 +40,9 @@ function text(event: Event) {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value
 }
 
-// draft keeps the category path, the picker uses ids
 const categoryId = computed<number | null>({
-  get: () =>
-    props.draft.categoryPath ? categoryIdForPath(props.draft.categoryPath, categoryNodes) : null,
-  set: (id) => set('categoryPath', id == null ? '' : catalogPath(id, categoryNodes)),
+  get: () => props.draft.categoryId,
+  set: (id) => set('categoryId', id),
 })
 
 function onImage(event: Event) {
@@ -103,10 +100,10 @@ function onImage(event: Event) {
           v-model="categoryId"
           :nodes="categoryNodes"
           leaf-only
-          :invalid="!!errors.categoryPath"
+          :invalid="!!errors.categoryId"
           placeholder="Choose a category"
         />
-        <p v-if="errors.categoryPath" class="field-error">{{ errors.categoryPath }}</p>
+        <p v-if="errors.categoryId" class="field-error">{{ errors.categoryId }}</p>
       </div>
       <div class="field">
         <label class="label" for="area">Area <span class="muted">(optional)</span></label>

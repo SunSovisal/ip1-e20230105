@@ -1,8 +1,13 @@
-import { canChangeComment, canComment, canEditTicket } from '@/lib/permissions'
+import {
+  canChangeComment,
+  canComment,
+  canEditTicket,
+  type OwnedTicket,
+  type ThreadComment,
+} from '@/lib/permissions'
 import {
   addComment,
   editComment,
-  fetchComments,
   fetchTicket,
   fetchTickets,
   hideComment,
@@ -10,43 +15,33 @@ import {
   updateTicketWork,
 } from '@/services/ticket'
 import type { Comment } from '@/types/comment'
-import type { Ticket } from '@/types/ticket'
 import type { User } from '@/types/user'
 import { describe, expect, it } from 'vitest'
 
-const requester: User = { id: 1, name: 'Sun Sovann', email: 'r@x.test', role: 'REQUESTER' }
-const stranger: User = { id: 99, name: 'Someone', email: 's@x.test', role: 'REQUESTER' }
-const agent: User = { id: 2, name: 'Sun Sovisal', email: 'a@x.test', role: 'AGENT' }
-
-const ticket = (status: Ticket['status']): Ticket => ({
-  id: 1,
-  title: 'T',
-  status,
-  priority: 'LOW',
-  categoryId: 1,
-  categoryPath: 'A',
-  tagIds: [],
-  description: 'D',
-  requesterId: 1,
-  assigneeId: null,
-  assigneeName: null,
+const user = (id: number, name: string, role: User['role']): User => ({
+  id,
+  name,
+  email: `${id}@x.test`,
+  role,
+  mustChangePassword: false,
 })
+const requester = user(1, 'Sun Sovann', 'REQUESTER')
+const stranger = user(99, 'Someone', 'REQUESTER')
+const agent = user(2, 'Sun Sovisal', 'AGENT')
+
+const ticket = (status: OwnedTicket['status']): OwnedTicket => ({ status, requesterId: 1 })
 
 const note = (
   id: number,
   authorId: number,
   role: User['role'],
-  visibility: Comment['visibility'] = 'PUBLIC',
-): Comment => ({
-  id,
-  ticketId: 1,
-  authorId,
-  authorName: 'x',
-  authorRole: role,
-  visibility,
-  body: 'text',
-  createdAt: 'now',
-})
+  visibility: ThreadComment['visibility'] = 'PUBLIC',
+): ThreadComment => ({ id, ticketId: 1, authorId, authorRole: role, visibility, hidden: false })
+
+// the comments of ticket 1 as the given user receives them
+async function thread(id: number, who: User): Promise<Comment[]> {
+  return (await fetchTicket(id, who))?.comments ?? []
+}
 
 describe('permission helpers', () => {
   it('lets the owner edit only an open ticket, and staff edit any', () => {
@@ -72,6 +67,12 @@ describe('permission helpers', () => {
     expect(canChangeComment(reply, ticket('OPEN'), [mine, reply], requester)).toBe(false)
     expect(canChangeComment(mine, ticket('CLOSED'), [mine, reply], agent)).toBe(true)
   })
+
+  it('also locks it after an internal note, which the requester cannot see', () => {
+    const mine = note(1, 1, 'REQUESTER')
+    const internal = note(2, 2, 'AGENT', 'INTERNAL')
+    expect(canChangeComment(mine, ticket('OPEN'), [mine, internal], requester)).toBe(false)
+  })
 })
 
 describe('ticket service', () => {
@@ -85,7 +86,7 @@ describe('ticket service', () => {
     const input = {
       title: 'New title',
       description: 'Long enough text',
-      categoryPath: 'Software / Account access',
+      categoryId: 7,
       area: '',
       tagIds: [],
     }
@@ -99,7 +100,7 @@ describe('ticket service', () => {
   it('moves an open ticket to in progress when it is assigned', async () => {
     const saved = await updateTicketWork(4, { assigneeId: 2, status: 'OPEN' }, agent)
     expect(saved.status).toBe('IN_PROGRESS')
-    expect(saved.assigneeName).toBe('Sun Sovisal')
+    expect(saved.assignee?.name).toBe('Sun Sovisal')
     await expect(
       updateTicketWork(4, { assigneeId: null, status: 'CLOSED' }, requester),
     ).rejects.toThrow()
@@ -115,14 +116,15 @@ describe('ticket service', () => {
   it('never sends internal notes or hidden text to a requester', async () => {
     const internal = await addComment(1, 'staff only', 'INTERNAL', agent)
     await expect(addComment(1, 'sneaky', 'INTERNAL', requester)).rejects.toThrow()
-    expect((await fetchComments(1, requester)).some((c) => c.id === internal.id)).toBe(false)
-    expect((await fetchComments(1, agent)).some((c) => c.id === internal.id)).toBe(true)
+    expect((await thread(1, requester)).some((c) => c.id === internal.id)).toBe(false)
+    expect((await thread(1, agent)).some((c) => c.id === internal.id)).toBe(true)
 
     const mine = await addComment(1, 'first try', 'PUBLIC', requester)
+    expect(mine.canEdit).toBe(true)
     expect((await editComment(mine.id, 'second try', requester)).body).toBe('second try')
     await hideComment(mine.id, requester)
-    const shown = (await fetchComments(1, requester)).find((c) => c.id === mine.id)
+    const shown = (await thread(1, requester)).find((c) => c.id === mine.id)
     expect(shown?.hidden).toBe(true)
-    expect(shown?.body).toBe('')
+    expect(shown?.body).toBeNull()
   })
 })
