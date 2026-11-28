@@ -326,9 +326,9 @@ Activity log: `CATEGORY_CREATE`, `CATEGORY_RENAME`, `CATEGORY_DEACTIVATE`, `CATE
 | Method | Path | Who can call | Query | Success | Errors | FR |
 |---|---|---|---|---|---|---|
 | GET | /users | staff | `role` (repeatable: `?role=AGENT&role=ADMIN`) | 200 `User[]` sorted by name | 400 bad role, 403 requester | FR-16 (assignee picker), Staff screen |
-| POST | /users/:id/reset-password | admin | – | 200 `User` (now `mustChangePassword: true`) | 400 own account, 403 agent or requester, 404 unknown | FR-51 |
+| POST | /users/:id/reset-password | admin | – | 200 `{ user: User, temporaryPassword }` (user now has `mustChangePassword: true`) | 400 own account, 403 agent or requester, 404 unknown | FR-51 |
 
-There is no user create, edit or delete beyond `/auth` and the password reset above: roles come from the seed (SPEC, Out of scope). The reset puts back the part of the email before `@` and writes `USER_PASSWORD_RESET`.
+There is no user create, edit or delete beyond `/auth` and the password reset above: roles come from the seed (SPEC, Out of scope). The reset generates a random 10-character `temporaryPassword` (letters and digits, no look-alike characters such as 0/O or 1/l), stores only its bcrypt hash, returns it **once** in the response, and writes `USER_PASSWORD_RESET` without it. When that user then calls `POST /auth/change-password`, a new password equal to the temporary one → 400.
 
 ### Activity log
 
@@ -375,4 +375,4 @@ These are choices the spec does not settle, or where this contract changes it. E
 8. **Nodes cannot be moved.** `parentId` is set only on create, so no loop check is needed. FR-28 and US-08 drop the "would create a loop" clause.
 9. **Any staff comment after it ends the author's edit window**, public or internal (FR-43 says "no agent or admin comment"). The requester cannot see internal notes, which is why each comment carries `canEdit`.
 10. **Lists are sorted newest first** (`createdAt` desc). The spec only sets the order for the activity log.
-11. **A forgotten password is reset by an admin, not by email.** `POST /users/:id/reset-password` puts the preset back and sets `mustChangePassword`, so the user goes through the change-password screen again. There is no email sending, so the account email cannot be changed and there is no self-service reset (FR-51).
+11. **A forgotten password is reset by an admin, not by email.** `POST /users/:id/reset-password` sets a random temporary password, shown to the admin once, and sets `mustChangePassword`, so the user goes through the change-password screen again. There is no email sending, so the account email cannot be changed and there is no self-service reset (FR-51).

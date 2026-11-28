@@ -21,7 +21,7 @@ A visitor who registers becomes a requester. Agent and admin accounts come from 
 |---|---|
 | Requester | Register and log in, create tickets with an optional error image, view and edit their own open tickets, choose an active category and tags, set an optional area, and post, edit, or hide their own public comments while the ticket is still open and unanswered |
 | Agent | Everything a requester can do, on any ticket, plus the inbox, assign, close, and reopen, public replies and internal notes, edit or hide any comment, add, rename, deactivate, and delete category and tag nodes, and read the activity log |
-| Admin | Everything an agent can do, plus permanently delete a ticket and reset another user's forgotten password back to the preset |
+| Admin | Everything an agent can do, plus permanently delete a ticket and reset another user's forgotten password to a temporary one |
 
 Every ticket has one category from a category tree and any number of tags from a separate tag tree. Area is optional. It names the place, for example J609 or Lab B / Room 204. A category or tag can be renamed or marked inactive. An inactive node stays on old tickets and is hidden when someone opens a new ticket. Every change is written to an activity log that agents and admins can read. At least one account per role is seeded.
 
@@ -37,7 +37,7 @@ Every ticket has one category from a category tree and any number of tags from a
 - Category tree and tag tree: add, rename, deactivate, and delete
 - One optional image when a ticket is created
 - Activity log with the old value and the new value
-- Admin password reset: a forgotten password goes back to the preset, and the user chooses a new one at the next sign in
+- Admin password reset: a forgotten password is replaced by a random temporary password, and the user chooses a new one at the next sign in
 - Seeded accounts and trees, and a README with setup steps
 
 ## Out of scope
@@ -276,7 +276,7 @@ Requirements: FR-25.
 | FR-04 | An invalid register or login body (missing fields, bad email) returns 400. | US-01 |
 | FR-05 | API responses never include passwordHash. | US-01 |
 | FR-50 | A seeded account email is studentId@gmail.com and the initial password is that student id, stored hashed. Until POST /auth/change-password succeeds, the UI shows only the change-password screen and every other protected call returns 403. The new password must not equal the student id. A self-registered user skips this screen. The log entry for the change does not contain either password. | US-01 |
-| FR-51 | An admin can reset another user's password with POST /users/:id/reset-password. The password becomes the preset (the part of the email before @, for example e20230105) and mustChangePassword becomes true, so FR-50 applies again at the next sign in. Resetting your own account returns 400, and an agent or requester gets 403. The log entry contains neither password. | US-01 |
+| FR-51 | An admin can reset another user's password with POST /users/:id/reset-password. The API generates a random temporary password, stores only its hash, and returns it once in the response so the admin can give it to the user. mustChangePassword becomes true, so FR-50 applies again at the next sign in, and the new password must differ from the temporary one. Resetting your own account returns 400, and an agent or requester gets 403. The log entry contains neither password. | US-01 |
 
 ### Tickets: requester
 
@@ -405,7 +405,7 @@ Requirements: FR-25.
 | Close or reopen a ticket | 403 | yes | yes | 401 |
 | Change assignee | 403 | yes | yes | 401 |
 | Permanently delete a ticket | 403 | 403 | yes | 401 |
-| Reset another user's password to the preset | 403 | 403 | yes (not own account) | 401 |
+| Reset another user's password to a temporary one | 403 | 403 | yes (not own account) | 401 |
 | Read the activity log | 403 | yes | yes | 401 |
 
 A requester who asks for another user's ticket gets 404. An unknown id also gets 404. Editing someone else's ticket as a requester also gets 404.
