@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
 import { PASSWORD_MIN, validateRegister, type RegisterErrors } from '@/lib/authForm'
-import { homeRouteName } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -30,8 +29,13 @@ async function onSubmit() {
   if (Object.keys(fieldErrors.value).length > 0) return
   submitting.value = true
   try {
-    await auth.register({ name: draft.name, email: draft.email, password: draft.password })
-    await router.push({ name: homeRouteName(auth.currentUser?.role) })
+    const user = await auth.register({
+      name: draft.name,
+      email: draft.email,
+      password: draft.password,
+    })
+    // register does not sign in: go to sign in with the email filled in
+    await router.push({ name: 'login', query: { registered: '1', email: user.email } })
   } catch {
     // auth.error shows the banner, e.g. duplicate email
   } finally {

@@ -2,15 +2,14 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
   AuthError,
+  changeRole as changeRoleRequest,
   changePassword as changePasswordRequest,
   listUsers,
   login as loginRequest,
   logout as logoutRequest,
-  promoteToAgent,
   readSession,
   register as registerRequest,
   resetPassword as resetPasswordRequest,
-  setRole as setRoleRequest,
   type RegisterInput,
 } from '@/services/auth'
 import type { ChangePasswordDraft } from '@/lib/authForm'
@@ -33,7 +32,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function register(input: RegisterInput) {
     error.value = ''
     try {
-      currentUser.value = await registerRequest(input)
+      // the new account is not signed in: the view sends the visitor to sign in
+      return await registerRequest(input)
     } catch (err) {
       error.value = err instanceof AuthError ? err.message : 'Could not register'
       throw err
@@ -49,9 +49,9 @@ export const useAuthStore = defineStore('auth', () => {
     return listUsers()
   }
 
-  async function promote(userId: number) {
+  async function changeRole(userId: number, role: Role) {
     if (!currentUser.value) throw new AuthError('Sign in first.')
-    return promoteToAgent(currentUser.value, userId)
+    return changeRoleRequest(currentUser.value, userId, role)
   }
 
   async function changePassword(draft: ChangePasswordDraft) {
@@ -71,7 +71,7 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     logout,
     staff,
-    promote,
+    changeRole,
     changePassword,
     resetPassword,
   }

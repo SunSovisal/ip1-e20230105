@@ -20,11 +20,13 @@ function load() {
 
 onMounted(load)
 
-async function makeAgent(userId: number) {
+// PATCH /users/:id/role: requester <-> agent, admins come from the seed
+async function setRole(person: User, role: User['role']) {
   error.value = ''
   notice.value = ''
   try {
-    await auth.promote(userId)
+    await auth.changeRole(person.id, role)
+    notice.value = `${person.name} is now ${role === 'AGENT' ? 'an agent' : 'a requester'}.`
     load()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not update this account.'
@@ -51,8 +53,8 @@ async function resetPassword(person: User) {
       <div>
         <h1 class="page-title">Staff</h1>
         <p class="muted">
-          Admins can give a requester agent access, and reset a forgotten password to a temporary
-          one.
+          Admins can turn a requester into an agent and back, and reset a forgotten password to a
+          temporary one. Admin accounts come from the seed.
         </p>
       </div>
     </div>
@@ -92,9 +94,17 @@ async function resetPassword(person: User) {
                   v-if="person.role === 'REQUESTER'"
                   class="btn btn-small"
                   type="button"
-                  @click="makeAgent(person.id)"
+                  @click="setRole(person, 'AGENT')"
                 >
                   Make agent
+                </button>
+                <button
+                  v-else-if="person.role === 'AGENT' && person.id !== auth.currentUser?.id"
+                  class="btn btn-small"
+                  type="button"
+                  @click="setRole(person, 'REQUESTER')"
+                >
+                  Make requester
                 </button>
               </div>
             </td>
