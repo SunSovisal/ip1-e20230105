@@ -1,0 +1,165 @@
+// Helpdesk tickets — data model (docs/SPEC.md "Data" and "Data rules")
+// Paste into https://dbdiagram.io to edit the diagram. Export: docs/erd.png
+
+Project helpdesk {
+  database_type: 'PostgreSQL'
+  Note: 'IP1 helpdesk. Prisma schema in api/prisma/schema.prisma follows this file.'
+}
+
+Enum Role {
+  REQUESTER
+  AGENT
+  ADMIN
+}
+
+Enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+Enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+Enum CommentVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+Table User {
+  id int [pk, increment]
+  email varchar [unique, not null, note: 'stored lower-case; seeded accounts use studentId@gmail.com']
+  name varchar [not null]
+  passwordHash varchar [not null, note: 'bcrypt; never returned by the API']
+  role Role [not null, default: 'REQUESTER']
+  mustChangePassword boolean [not null, default: false, note: 'true for seeded accounts until POST /auth/change-password']
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+}
+
+Table Ticket {
+  id int [pk, increment]
+  title varchar(120) [not null]
+  description text [not null]
+  status TicketStatus [not null, default: 'OPEN']
+  priority TicketPriority [not null]
+  area varchar(80) [note: 'optional place, e.g. Lab B / Room 204']
+  categoryId int [not null]
+  requesterId int [not null]
+  assigneeId int [note: 'AGENT or ADMIN; null = unassigned']
+  imageFileName varchar [note: 'generated name on disk']
+  imageOriginalName varchar
+  imageMimeType varchar
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  Indexes {
+    requesterId
+    assigneeId
+    categoryId
+    status
+    createdAt
+  }
+}
+
+Table Comment {
+  id int [pk, increment]
+  ticketId int [not null]
+  authorId int [not null]
+  body text [not null]
+  visibility CommentVisibility [not null, default: 'PUBLIC']
+  createdAt timestamp [not null, default: `now()`]
+  editedAt timestamp
+  editedById int
+  hiddenAt timestamp [note: 'set = shown as "Comment removed"; text kept for the log']
+  hiddenById int
+
+  Indexes {
+    (ticketId, createdAt)
+  }
+}
+
+Table Category {
+  id int [pk, increment]
+  name varchar(60) [not null]
+  parentId int [note: 'null = root node; set on create only (nodes cannot move)']
+  active boolean [not null, default: true]
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  Indexes {
+    parentId
+  }
+}
+
+Table Tag {
+  id int [pk, increment]
+  name varchar(60) [not null]
+  parentId int [note: 'null = root node; set on create only (nodes cannot move)']
+  active boolean [not null, default: true]
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  Indexes {
+    parentId
+  }
+}
+
+Table TicketTag {
+  ticketId int [not null]
+  tagId int [not null]
+
+  Indexes {
+    (ticketId, tagId) [pk]
+    tagId
+  }
+}
+
+Table ActivityLog {
+  id int [pk, increment]
+  userId int [note: 'null for a failed login']
+  action varchar [not null, note: 'e.g. TICKET_CREATE, COMMENT_HIDE (list in docs/api-contract.md)']
+  entityType varchar [not null, note: 'USER, TICKET, COMMENT, CATEGORY or TAG']
+  entityId int [note: 'plain number, NOT a foreign key: the entry survives a deleted ticket']
+  oldValue jsonb
+  newValue jsonb
+  createdAt timestamp [not null, default: `now()`]
+
+  Indexes {
+    createdAt
+    userId
+    action
+    (entityType, entityId)
+  }
+}
+
+// ---------- Relations ----------
+// ">" = many-to-one with a required FK, ">?" = many-to-one with an optional (nullable) FK
+
+// User 1-N Ticket (as requester and as assignee)
+Ref ticket_requester: Ticket.requesterId > User.id [delete: restrict]
+Ref ticket_assignee: Ticket.assigneeId >? User.id [delete: set null]
+
+// Category 1-N Ticket
+Ref ticket_category: Ticket.categoryId > Category.id [delete: restrict]
+
+// Ticket N-N Tag through TicketTag
+Ref tickettag_ticket: TicketTag.ticketId > Ticket.id [delete: cascade]
+Ref tickettag_tag: TicketTag.tagId > Tag.id [delete: cascade]
+
+// Ticket 1-N Comment, User 1-N Comment
+Ref comment_ticket: Comment.ticketId > Ticket.id [delete: cascade]
+Ref comment_author: Comment.authorId > User.id [delete: restrict]
+Ref comment_editor: Comment.editedById >? User.id [delete: set null]
+Ref comment_hider: Comment.hiddenById >? User.id [delete: set null]
+
+// Trees: a node has an optional parent in the same table
+Ref category_parent: Category.parentId >? Category.id [delete: restrict]
+Ref tag_parent: Tag.parentId >? Tag.id [delete: restrict]
+
+// User 1-N ActivityLog (entityId is deliberately not a reference)
+Ref log_user: ActivityLog.userId >? User.id [delete: set null]
