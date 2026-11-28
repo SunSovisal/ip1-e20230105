@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { priorityLabel, statusLabel } from '@/lib/labels'
-import type { Ticket } from '@/types/ticket'
+import type { TicketSummary } from '@/types/ticket'
 
 const props = defineProps<{
-  ticket: Ticket
+  ticket: TicketSummary
+  // inbox shows who asked
+  showRequester?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,11 +24,13 @@ const emit = defineEmits<{
       </span>
     </div>
     <h2>{{ props.ticket.title }}</h2>
-    <p class="muted">{{ ticket.categoryPath }}</p>
+    <p class="muted">{{ ticket.category.path }}</p>
+    <p v-if="showRequester" class="muted">{{ ticket.requester.name }}</p>
     <div class="card-foot">
       <span class="muted">
-        <span class="mono">#{{ ticket.id }}</span><template v-if="ticket.area"> · {{ ticket.area }}</template> ·
-        {{ ticket.assigneeName || 'Unassigned' }}
+        <span class="mono">#{{ ticket.id }}</span
+        ><template v-if="ticket.area"> · {{ ticket.area }}</template> ·
+        {{ ticket.assignee?.name ?? 'Unassigned' }}
       </span>
       <button class="btn btn-small" type="button" @click="emit('open', ticket.id)">Open</button>
     </div>

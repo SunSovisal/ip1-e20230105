@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { categoryNodes } from '@/mock/categories'
-import { tickets } from '@/mock/tickets'
+import { fetchTickets } from '@/services/ticket'
+import type { TicketSummary } from '@/types/ticket'
 import {
   emptyTicketFilters,
   matchesTicketFilters,
@@ -8,6 +9,12 @@ import {
   pageOf,
   TICKET_PAGE_SIZE,
 } from '@/lib/ticketList'
+
+// the filters run on what the API returns, so read the seed through the service as an agent
+let tickets: TicketSummary[] = []
+beforeAll(async () => {
+  tickets = await fetchTickets({ id: 2, name: 'Sun Sovisal', role: 'AGENT' })
+})
 
 const match = (patch: Partial<ReturnType<typeof emptyTicketFilters>>) =>
   tickets.filter((ticket) =>

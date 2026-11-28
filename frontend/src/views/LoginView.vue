@@ -1,25 +1,39 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
+import { validateLogin, type LoginErrors } from '@/lib/authForm'
+import { homeRouteName } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const router = useRouter()
-const email = ref('')
-const password = ref('')
+
+const draft = reactive({ email: '', password: '' })
+const fieldErrors = ref<LoginErrors>({})
+const tried = ref(false)
 const submitting = ref(false)
 
 onMounted(() => {
   auth.error = ''
 })
 
+// quiet until the first submit, then check on every change
+watch(draft, () => {
+  if (tried.value) fieldErrors.value = validateLogin(draft)
+})
+
 async function onSubmit() {
+  tried.value = true
+  auth.error = ''
+  fieldErrors.value = validateLogin(draft)
+  if (Object.keys(fieldErrors.value).length > 0) return
   submitting.value = true
   try {
-    await auth.login(email.value, password.value)
-    await router.push({ name: 'tickets' })
+    await auth.login(draft.email, draft.password)
+    await router.push({ name: homeRouteName(auth.currentUser?.role) })
   } catch {
+    // auth.error shows the banner
   } finally {
     submitting.value = false
   }
@@ -28,29 +42,53 @@ async function onSubmit() {
 
 <template>
   <main class="auth-page">
-    <form class="surface auth-card" @submit.prevent="onSubmit">
-      <p class="auth-brand"><img class="logo" :src="logo" alt="ITC" width="40" height="40" />Helpdesk</p>
+    <form class="surface auth-card" novalidate @submit.prevent="onSubmit">
+      <p class="auth-brand">
+        <img class="logo" :src="logo" alt="ITC" width="40" height="40" />Helpdesk
+      </p>
       <div>
         <h1 class="page-title">Sign in</h1>
         <p class="muted">Use the email you registered with.</p>
       </div>
       <p v-if="auth.error" class="banner banner-error">{{ auth.error }}</p>
-      <label class="field">
-        <span class="label">Email</span>
-        <input v-model="email" class="input" type="email" autocomplete="username" required />
-      </label>
-      <label class="field">
-        <span class="label">Password</span>
+      <div class="field">
+        <label class="label" for="login-email">Email</label>
         <input
-          v-model="password"
+          id="login-email"
+          v-model="draft.email"
           class="input"
+          :class="{ invalid: fieldErrors.email }"
+          type="email"
+          autocomplete="username"
+          :aria-invalid="!!fieldErrors.email"
+          aria-describedby="login-email-error"
+        />
+        <p v-if="fieldErrors.email" id="login-email-error" class="field-error">
+          {{ fieldErrors.email }}
+        </p>
+      </div>
+      <div class="field">
+        <label class="label" for="login-password">Password</label>
+        <input
+          id="login-password"
+          v-model="draft.password"
+          class="input"
+          :class="{ invalid: fieldErrors.password }"
           type="password"
           autocomplete="current-password"
-          required
+          :aria-invalid="!!fieldErrors.password"
+          aria-describedby="login-password-error"
         />
-      </label>
-      <button class="btn btn-primary" type="submit" :disabled="submitting">Sign in</button>
+        <p v-if="fieldErrors.password" id="login-password-error" class="field-error">
+          {{ fieldErrors.password }}
+        </p>
+      </div>
+      <button class="btn btn-primary" type="submit" :disabled="submitting">
+        {{ submitting ? 'Signing in…' : 'Sign in' }}
+      </button>
     </form>
-    <p class="auth-switch">No account? <RouterLink :to="{ name: 'register' }">Register</RouterLink></p>
+    <p class="auth-switch">
+      No account? <RouterLink :to="{ name: 'register' }">Register</RouterLink>
+    </p>
   </main>
 </template>

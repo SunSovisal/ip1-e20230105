@@ -6,6 +6,7 @@ import { onMounted, ref } from 'vue'
 const auth = useAuthStore()
 const people = ref<User[]>([])
 const error = ref('')
+const notice = ref('')
 
 function roleLabel(role: User['role']) {
   if (role === 'AGENT') return 'Agent'
@@ -21,11 +22,25 @@ onMounted(load)
 
 async function makeAgent(userId: number) {
   error.value = ''
+  notice.value = ''
   try {
     await auth.promote(userId)
     load()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not update this account.'
+  }
+}
+
+// for a user who forgot their password: a temporary password, new password at next sign in
+async function resetPassword(person: User) {
+  error.value = ''
+  notice.value = ''
+  try {
+    const reset = await auth.resetPassword(person.id)
+    notice.value = `Temporary password for ${person.name}: ${reset.temporaryPassword}. Give it to them now: it is shown only once, and they must choose a new password when they sign in.`
+    load()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Could not reset this password.'
   }
 }
 </script>
@@ -35,10 +50,14 @@ async function makeAgent(userId: number) {
     <div class="page-head">
       <div>
         <h1 class="page-title">Staff</h1>
-        <p class="muted">Admins can give a requester agent access. This cannot be undone here.</p>
+        <p class="muted">
+          Admins can give a requester agent access, and reset a forgotten password to a temporary
+          one.
+        </p>
       </div>
     </div>
     <p v-if="error" class="banner banner-error">{{ error }}</p>
+    <p v-else-if="notice" class="banner">{{ notice }}</p>
     <div class="surface">
       <table class="table staff">
         <thead>
@@ -59,14 +78,25 @@ async function makeAgent(userId: number) {
               </span>
             </td>
             <td>
-              <button
-                v-if="person.role === 'REQUESTER'"
-                class="btn btn-small"
-                type="button"
-                @click="makeAgent(person.id)"
-              >
-                Make agent
-              </button>
+              <div class="actions">
+                <span v-if="person.mustChangePassword" class="muted pending">Password pending</span>
+                <button
+                  v-else-if="person.id !== auth.currentUser?.id"
+                  class="btn btn-small"
+                  type="button"
+                  @click="resetPassword(person)"
+                >
+                  Reset password
+                </button>
+                <button
+                  v-if="person.role === 'REQUESTER'"
+                  class="btn btn-small"
+                  type="button"
+                  @click="makeAgent(person.id)"
+                >
+                  Make agent
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
@@ -86,6 +116,15 @@ td {
 }
 td:last-child {
   text-align: right;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.pending {
+  font-size: 13px;
 }
 .role {
   font-size: 13px;

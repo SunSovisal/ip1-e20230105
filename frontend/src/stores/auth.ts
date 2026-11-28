@@ -2,15 +2,18 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
   AuthError,
+  changePassword as changePasswordRequest,
   listUsers,
   login as loginRequest,
   logout as logoutRequest,
   promoteToAgent,
   readSession,
   register as registerRequest,
+  resetPassword as resetPasswordRequest,
   setRole as setRoleRequest,
   type RegisterInput,
 } from '@/services/auth'
+import type { ChangePasswordDraft } from '@/lib/authForm'
 import type { Role, User } from '@/types/user'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -50,5 +53,26 @@ export const useAuthStore = defineStore('auth', () => {
     if (!currentUser.value) throw new AuthError('Sign in first.')
     return promoteToAgent(currentUser.value, userId)
   }
-  return { currentUser, error, login, register, logout, staff, promote }
+
+  async function changePassword(draft: ChangePasswordDraft) {
+    if (!currentUser.value) throw new AuthError('Sign in first.')
+    currentUser.value = await changePasswordRequest(currentUser.value.id, draft)
+  }
+
+  async function resetPassword(userId: number) {
+    if (!currentUser.value) throw new AuthError('Sign in first.')
+    return resetPasswordRequest(currentUser.value, userId)
+  }
+
+  return {
+    currentUser,
+    error,
+    login,
+    register,
+    logout,
+    staff,
+    promote,
+    changePassword,
+    resetPassword,
+  }
 })

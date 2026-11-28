@@ -14,13 +14,20 @@ import {
 } from '@/lib/ticketList'
 import { categoryNodes } from '@/mock/categories'
 import { tagNodes } from '@/mock/tags'
+import { useAuthStore } from '@/stores/auth'
 import { useTicketStore } from '@/stores/tickets'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const store = useTicketStore()
-const { tickets, loading, error } = storeToRefs(store)
+const { tickets: loaded, loading, error } = storeToRefs(store)
+const { currentUser } = storeToRefs(useAuthStore())
+
+// staff load every ticket, this page shows only your own
+const tickets = computed(() =>
+  loaded.value.filter((ticket) => ticket.requester.id === currentUser.value?.id),
+)
 const router = useRouter()
 
 const filters = ref<TicketFilterValue>(emptyTicketFilters())

@@ -1,6 +1,6 @@
 import { categoryAndDescendantIds } from '@/lib/catalog'
 import type { CatalogNode } from '@/types/catalog'
-import type { Ticket, TicketPriority, TicketStatus } from '@/types/ticket'
+import type { TicketPriority, TicketStatus, TicketSummary } from '@/types/ticket'
 
 export const TICKET_PAGE_SIZE = 5
 
@@ -23,7 +23,7 @@ export const emptyTicketFilters = (): TicketFilterValue => ({
 })
 
 export function matchesTicketFilters(
-  ticket: Ticket,
+  ticket: TicketSummary,
   filters: TicketFilterValue,
   categories: CatalogNode[],
 ): boolean {
@@ -33,11 +33,11 @@ export function matchesTicketFilters(
   if (filters.priority && ticket.priority !== filters.priority) return false
   if (filters.categoryId != null) {
     const ids = categoryAndDescendantIds(filters.categoryId, categories)
-    if (!ids.has(ticket.categoryId)) return false
+    if (!ids.has(ticket.category.id)) return false
   }
   const area = filters.area.trim().toLowerCase()
   if (area && !(ticket.area ?? '').toLowerCase().includes(area)) return false
-  if (filters.tagId != null && !ticket.tagIds.includes(filters.tagId)) return false
+  if (filters.tagId != null && !ticket.tags.some((tag) => tag.id === filters.tagId)) return false
   return true
 }
 

@@ -21,7 +21,7 @@ A visitor who registers becomes a requester. Agent and admin accounts come from 
 |---|---|
 | Requester | Register and log in, create tickets with an optional error image, view and edit their own open tickets, choose an active category and tags, set an optional area, and post, edit, or hide their own public comments while the ticket is still open and unanswered |
 | Agent | Everything a requester can do, on any ticket, plus the inbox, assign, close, and reopen, public replies and internal notes, edit or hide any comment, add, rename, deactivate, and delete category and tag nodes, and read the activity log |
-| Admin | Everything an agent can do, plus permanently delete a ticket |
+| Admin | Everything an agent can do, plus permanently delete a ticket and reset another user's forgotten password to a temporary one |
 
 Every ticket has one category from a category tree and any number of tags from a separate tag tree. Area is optional. It names the place, for example J609 or Lab B / Room 204. A category or tag can be renamed or marked inactive. An inactive node stays on old tickets and is hidden when someone opens a new ticket. Every change is written to an activity log that agents and admins can read. At least one account per role is seeded.
 
@@ -37,6 +37,7 @@ Every ticket has one category from a category tree and any number of tags from a
 - Category tree and tag tree: add, rename, deactivate, and delete
 - One optional image when a ticket is created
 - Activity log with the old value and the new value
+- Admin password reset: a forgotten password is replaced by a random temporary password, and the user chooses a new one at the next sign in
 - Seeded accounts and trees, and a README with setup steps
 
 ## Out of scope
@@ -50,6 +51,7 @@ Every ticket has one category from a category tree and any number of tags from a
 - Real-time updates (WebSockets)
 - Drag-and-drop reordering of category and tag nodes
 - A visitor registering themselves as an agent or an admin
+- Changing the account email, and password reset by email (there is no email sending)
 
 ## Assumptions
 
@@ -232,7 +234,7 @@ Goal: a requester gives a ticket one category and optional tags. An agent correc
 - An agent or admin can delete a category only when it has no child categories and no tickets. Otherwise the API returns 400 and names the reason.
 - An agent or admin can delete a tag that has no child tags. The tag is removed from every ticket that had it, and each of those tickets gets a log entry. A tag that still has children returns 400.
 - A requester calling create, rename, deactivate, or delete gets 403. A missing token gets 401.
-- A parentId that does not exist, or that would create a loop, returns 400.
+- A parentId that does not exist returns 400. parentId is set only when a node is created: a node cannot be moved later.
 - The seeded trees have two levels or more. For example, categories Hardware, then Laptop and Network, and Software, then Account access. Tags Student, then Year 1 and Year 2.
 
 Requirements: FR-26 to FR-28 and FR-34 to FR-37. Choosing them on a ticket: FR-29 to FR-33.
@@ -241,7 +243,7 @@ Requirements: FR-26 to FR-28 and FR-34 to FR-37. Choosing them on a ticket: FR-2
 
 Goal: an agent sees every action, including the old and new values.
 
-- Each of these actions adds one log entry: register, login, failed login, password change, ticket create, ticket edit, status change, assignment, ticket reopen, ticket delete, comment create, comment edit, comment hide, category or tag create, rename, deactivate, and delete.
+- Each of these actions adds one log entry: register, login, failed login, password change, password reset, ticket create, ticket edit, status change, assignment, ticket reopen, ticket delete, comment create, comment edit, comment hide, category or tag create, rename, deactivate, and delete.
 - An entry shows who did it (or the email tried, for a failed login), the action, what it was done to, the old value, the new value, and the time.
 - Hiding a comment stores the original comment text in that log entry.
 - GET /activity-logs returns entries newest first, with paging and a filter by action and by user. Agents and admins can call it. A requester gets 403. A missing token gets 401.
@@ -274,6 +276,7 @@ Requirements: FR-25.
 | FR-04 | An invalid register or login body (missing fields, bad email) returns 400. | US-01 |
 | FR-05 | API responses never include passwordHash. | US-01 |
 | FR-50 | A seeded account email is studentId@gmail.com and the initial password is that student id, stored hashed. Until POST /auth/change-password succeeds, the UI shows only the change-password screen and every other protected call returns 403. The new password must not equal the student id. A self-registered user skips this screen. The log entry for the change does not contain either password. | US-01 |
+| FR-51 | An admin can reset another user's password with POST /users/:id/reset-password. The API generates a random temporary password, stores only its hash, and returns it once in the response so the admin can give it to the user. mustChangePassword becomes true, so FR-50 applies again at the next sign in, and the new password must differ from the temporary one. Resetting your own account returns 400, and an agent or requester gets 403. The log entry contains neither password. | US-01 |
 
 ### Tickets: requester
 
@@ -321,7 +324,7 @@ Requirements: FR-25.
 |---|---|---|
 | FR-26 | GET /categories and GET /tags return every node as id, name, parentId, and active for a signed-in user. A missing token returns 401. | US-08 |
 | FR-27 | An agent or admin creates a category or tag with POST /categories or POST /tags and a name, plus an optional parentId. A new node is active. A requester gets 403. | US-08 |
-| FR-28 | The name is 2 to 60 characters. An unknown parentId, a parent from the other tree, or a parent that would create a loop returns 400. | US-08 |
+| FR-28 | The name is 2 to 60 characters. An unknown parentId or a parent from the other tree returns 400. parentId is set only on create, so a node cannot be moved. | US-08 |
 | FR-29 | Creating a ticket requires a categoryId of an existing active category, and any tagIds must be existing active tags. An unknown or inactive id returns 400. | US-02 |
 | FR-30 | Creating or updating a ticket accepts tagIds, an array of existing tag ids. An unknown id returns 400. A repeated id is stored once. Leaving tagIds out on update keeps the tags, and an empty list clears them. A tag added in this request must be active. | US-02, US-05 |
 | FR-31 | Ticket list, detail, create, and update responses include area, the category (id, name, parentId, active, path), and the tags (id, name, parentId, active). path is the ancestor names plus the node name, joined by " / ". | US-04 |
@@ -402,6 +405,7 @@ Requirements: FR-25.
 | Close or reopen a ticket | 403 | yes | yes | 401 |
 | Change assignee | 403 | yes | yes | 401 |
 | Permanently delete a ticket | 403 | 403 | yes | 401 |
+| Reset another user's password to a temporary one | 403 | 403 | yes (not own account) | 401 |
 | Read the activity log | 403 | yes | yes | 401 |
 
 A requester who asks for another user's ticket gets 404. An unknown id also gets 404. Editing someone else's ticket as a requester also gets 404.
@@ -414,7 +418,7 @@ A requester who asks for another user's ticket gets 404. An unknown id also gets
 - imageFileName is null, or it names one image file on disk that matches imageMimeType. A comment never has a file.
 - assigneeId is optional. When set, it is a user with role AGENT or ADMIN.
 - A comment needs a non-empty body, a valid ticketId and authorId, and a visibility of PUBLIC or INTERNAL.
-- Category parentId and Tag parentId are null or a node in the same tree, and a node cannot be its own ancestor.
+- Category parentId and Tag parentId are null or a node in the same tree. parentId is set on create and never changed, so the trees cannot contain a loop.
 - TicketTag is unique on the pair ticketId and tagId.
 - A category delete is rejected while that category has a child or a ticket. A tag delete is rejected while that tag has a child. A successful tag delete removes its TicketTag rows.
 - Permanent ticket delete is admin only. It removes the ticket's comments, TicketTag rows, and image file. Users, categories, and tags stay.

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { priorityLabel, statusLabel } from '@/lib/labels'
-import type { Ticket } from '@/types/ticket'
+import type { TicketSummary } from '@/types/ticket'
 
 defineProps<{
-  tickets: Ticket[]
+  tickets: TicketSummary[]
   variant: 'mine' | 'inbox'
 }>()
 
@@ -36,10 +36,10 @@ const emit = defineEmits<{
           </div>
         </td>
         <td v-if="variant === 'inbox'">
-          <div>{{ ticket.requesterName }}</div>
-          <div class="muted">{{ ticket.requesterEmail }}</div>
+          <div>{{ ticket.requester.name }}</div>
+          <div class="muted">{{ ticket.requester.email }}</div>
         </td>
-        <td>{{ ticket.categoryPath }}</td>
+        <td>{{ ticket.category.path }}</td>
         <td>
           <span class="priority" :class="`priority-${ticket.priority.toLowerCase()}`">
             {{ priorityLabel(ticket.priority) }}
@@ -51,7 +51,7 @@ const emit = defineEmits<{
           </span>
         </td>
         <td>
-          <span v-if="ticket.assigneeName">{{ ticket.assigneeName }}</span>
+          <span v-if="ticket.assignee">{{ ticket.assignee.name }}</span>
           <span v-else class="muted">Unassigned</span>
         </td>
       </tr>

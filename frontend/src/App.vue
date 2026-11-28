@@ -15,7 +15,11 @@ function signOut() {
 </script>
 
 <template>
-  <AppShell v-if="currentUser" :user="currentUser" @sign-out="signOut">
+  <AppShell
+    v-if="currentUser && !currentUser.mustChangePassword"
+    :user="currentUser"
+    @sign-out="signOut"
+  >
     <RouterView />
   </AppShell>
   <RouterView v-else />

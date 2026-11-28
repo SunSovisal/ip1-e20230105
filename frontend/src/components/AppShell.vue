@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
+import { homeRouteName, isStaff } from '@/lib/permissions'
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -19,13 +20,18 @@ const roleLabel = computed(() => {
 
 <template>
   <header class="topbar">
-    <RouterLink class="brand" :to="{ name: 'tickets' }">
+    <RouterLink class="brand" :to="{ name: homeRouteName(user.role) }">
       <img class="logo" :src="logo" alt="ITC" width="32" height="32" />
       Helpdesk
     </RouterLink>
     <nav class="nav">
-      <RouterLink :to="{ name: 'tickets' }">My tickets</RouterLink>
-      <RouterLink :to="{ name: 'ticket-new' }">New ticket</RouterLink>
+      <template v-if="isStaff(user.role)">
+        <RouterLink :to="{ name: 'inbox' }">Inbox</RouterLink>
+      </template>
+      <template v-else>
+        <RouterLink :to="{ name: 'tickets' }">My tickets</RouterLink>
+        <RouterLink :to="{ name: 'ticket-new' }">New ticket</RouterLink>
+      </template>
       <RouterLink v-if="user.role === 'ADMIN'" :to="{ name: 'staff' }">Staff</RouterLink>
     </nav>
     <div class="user">
