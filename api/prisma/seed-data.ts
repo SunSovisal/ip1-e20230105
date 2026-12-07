@@ -1,48 +1,22 @@
-import type {
-  CommentRow,
-  TicketRow,
-  TicketTagRow,
-  TreeNodeRow,
-  UserRow,
-} from './rows.js';
+// The seed rows, copied from frontend/src/mock. Seeded accounts are <studentId>@gmail.com,
+// and their first password is the student id. Replace the placeholder ids e20230001,
+// e20230002 and e20230003 with real ones, and list them in the README.
 
-// Seed data for the in-memory store, copied from frontend/src/mock. prisma/seed.ts will load the
-// same rows into PostgreSQL. Seeded accounts are <studentId>@gmail.com (SPEC FR-25):
-// replace the placeholder ids e20230001, e20230002 and e20230003 with real ones.
-
-export const users: UserRow[] = [
+export const users = [
   {
     id: 1,
     name: 'Sun Sovann',
     email: 'e20230001@gmail.com',
     role: 'REQUESTER',
-    mustChangePassword: true,
   },
-  {
-    id: 2,
-    name: 'Sun Sovisal',
-    email: 'e20230105@gmail.com',
-    role: 'AGENT',
-    mustChangePassword: true,
-  },
-  {
-    id: 3,
-    name: 'Admin',
-    email: 'e20230002@gmail.com',
-    role: 'ADMIN',
-    mustChangePassword: true,
-  },
+  { id: 2, name: 'Sun Sovisal', email: 'e20230105@gmail.com', role: 'AGENT' },
+  { id: 3, name: 'Admin', email: 'e20230000@gmail.com', role: 'ADMIN' },
   // a second requester, so "someone else's ticket" can be tried
-  {
-    id: 4,
-    name: 'Dara Chan',
-    email: 'e20230003@gmail.com',
-    role: 'REQUESTER',
-    mustChangePassword: true,
-  },
-];
+  { id: 4, name: 'Dara Chan', email: 'e20230002@gmail.com', role: 'REQUESTER' },
+] as const;
 
-export const categories: TreeNodeRow[] = [
+// parents come before their children
+export const categories = [
   { id: 1, name: 'Hardware', parentId: null, active: true },
   { id: 2, name: 'Desktop', parentId: 1, active: true },
   { id: 3, name: 'Laptop', parentId: 1, active: true },
@@ -52,7 +26,7 @@ export const categories: TreeNodeRow[] = [
   { id: 7, name: 'Account access', parentId: 6, active: true },
 ];
 
-export const tags: TreeNodeRow[] = [
+export const tags = [
   { id: 1, name: 'Student', parentId: null, active: true },
   { id: 2, name: 'Faculty', parentId: null, active: true },
   { id: 3, name: 'Year 1', parentId: 1, active: true },
@@ -76,7 +50,7 @@ export const tags: TreeNodeRow[] = [
   { id: 21, name: 'Old campus', parentId: 10, active: false },
 ];
 
-export const tickets: TicketRow[] = [
+export const tickets = [
   {
     id: 1,
     title: 'Desktop will not boot',
@@ -88,8 +62,8 @@ export const tickets: TicketRow[] = [
     categoryId: 2,
     requesterId: 1,
     assigneeId: null,
-    createdAt: new Date('2026-10-28T01:50:00.000Z'),
-    updatedAt: new Date('2026-10-28T03:05:00.000Z'),
+    createdAt: '2026-10-28T01:50:00.000Z',
+    updatedAt: '2026-10-28T03:05:00.000Z',
   },
   {
     id: 2,
@@ -102,8 +76,8 @@ export const tickets: TicketRow[] = [
     categoryId: 5,
     requesterId: 1,
     assigneeId: 2,
-    createdAt: new Date('2026-10-27T07:00:00.000Z'),
-    updatedAt: new Date('2026-10-27T07:20:00.000Z'),
+    createdAt: '2026-10-27T07:00:00.000Z',
+    updatedAt: '2026-10-27T07:20:00.000Z',
   },
   {
     id: 3,
@@ -115,8 +89,8 @@ export const tickets: TicketRow[] = [
     categoryId: 7,
     requesterId: 1,
     assigneeId: 2,
-    createdAt: new Date('2026-10-26T02:30:00.000Z'),
-    updatedAt: new Date('2026-10-27T07:20:00.000Z'),
+    createdAt: '2026-10-26T02:30:00.000Z',
+    updatedAt: '2026-10-27T07:20:00.000Z',
   },
   {
     id: 4,
@@ -129,8 +103,8 @@ export const tickets: TicketRow[] = [
     categoryId: 7,
     requesterId: 1,
     assigneeId: null,
-    createdAt: new Date('2026-10-29T03:15:00.000Z'),
-    updatedAt: new Date('2026-10-29T03:15:00.000Z'),
+    createdAt: '2026-10-29T03:15:00.000Z',
+    updatedAt: '2026-10-29T03:15:00.000Z',
   },
   {
     id: 5,
@@ -142,8 +116,8 @@ export const tickets: TicketRow[] = [
     categoryId: 4,
     requesterId: 1,
     assigneeId: null,
-    createdAt: new Date('2026-10-24T08:40:00.000Z'),
-    updatedAt: new Date('2026-10-25T02:00:00.000Z'),
+    createdAt: '2026-10-24T08:40:00.000Z',
+    updatedAt: '2026-10-25T02:00:00.000Z',
   },
   {
     id: 6,
@@ -156,8 +130,8 @@ export const tickets: TicketRow[] = [
     categoryId: 7,
     requesterId: 1,
     assigneeId: 2,
-    createdAt: new Date('2026-10-30T04:10:00.000Z'),
-    updatedAt: new Date('2026-10-30T06:45:00.000Z'),
+    createdAt: '2026-10-30T04:10:00.000Z',
+    updatedAt: '2026-10-30T06:45:00.000Z',
   },
   {
     id: 7,
@@ -170,12 +144,12 @@ export const tickets: TicketRow[] = [
     categoryId: 4,
     requesterId: 4,
     assigneeId: null,
-    createdAt: new Date('2026-11-02T02:00:00.000Z'),
-    updatedAt: new Date('2026-11-02T02:00:00.000Z'),
+    createdAt: '2026-11-02T02:00:00.000Z',
+    updatedAt: '2026-11-02T02:00:00.000Z',
   },
-];
+] as const;
 
-export const ticketTags: TicketTagRow[] = [
+export const ticketTags = [
   { ticketId: 1, tagId: 2 },
   { ticketId: 2, tagId: 2 },
   { ticketId: 3, tagId: 3 },
@@ -186,18 +160,14 @@ export const ticketTags: TicketTagRow[] = [
   { ticketId: 7, tagId: 11 },
 ];
 
-export const comments: CommentRow[] = [
+export const comments = [
   {
     id: 1,
     ticketId: 1,
     authorId: 1,
     visibility: 'PUBLIC',
     body: 'It worked yesterday. This morning the screen stays black.',
-    createdAt: new Date('2026-10-28T02:10:00.000Z'),
-    editedAt: null,
-    editedById: null,
-    hiddenAt: null,
-    hiddenById: null,
+    createdAt: '2026-10-28T02:10:00.000Z',
   },
   {
     id: 2,
@@ -205,11 +175,7 @@ export const comments: CommentRow[] = [
     authorId: 2,
     visibility: 'PUBLIC',
     body: 'Please try another power cable and reply with what the screen does.',
-    createdAt: new Date('2026-10-28T03:02:00.000Z'),
-    editedAt: null,
-    editedById: null,
-    hiddenAt: null,
-    hiddenById: null,
+    createdAt: '2026-10-28T03:02:00.000Z',
   },
   {
     id: 3,
@@ -217,11 +183,7 @@ export const comments: CommentRow[] = [
     authorId: 2,
     visibility: 'INTERNAL',
     body: 'Same model as the two PCs we replaced in J608. Probably the PSU.',
-    createdAt: new Date('2026-10-28T03:05:00.000Z'),
-    editedAt: null,
-    editedById: null,
-    hiddenAt: null,
-    hiddenById: null,
+    createdAt: '2026-10-28T03:05:00.000Z',
   },
   {
     id: 4,
@@ -229,11 +191,7 @@ export const comments: CommentRow[] = [
     authorId: 1,
     visibility: 'PUBLIC',
     body: 'Connecting in Building J, 6th floor works.',
-    createdAt: new Date('2026-10-27T07:20:00.000Z'),
-    editedAt: null,
-    editedById: null,
-    hiddenAt: null,
-    hiddenById: null,
+    createdAt: '2026-10-27T07:20:00.000Z',
   },
   {
     id: 5,
@@ -241,10 +199,6 @@ export const comments: CommentRow[] = [
     authorId: 2,
     visibility: 'PUBLIC',
     body: 'I have reset your password. Sign in with the default password, then change it.',
-    createdAt: new Date('2026-10-27T07:20:00.000Z'),
-    editedAt: null,
-    editedById: null,
-    hiddenAt: null,
-    hiddenById: null,
+    createdAt: '2026-10-27T07:20:00.000Z',
   },
-];
+] as const;

@@ -11,7 +11,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/transforms.js';
-import { TICKET_PRIORITIES, type TicketPriority } from '../../data/rows.js';
+import { TICKET_PRIORITIES, type TicketPriority } from '../../common/enums.js';
 
 // POST /tickets body
 export class CreateTicketDto {

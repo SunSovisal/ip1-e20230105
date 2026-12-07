@@ -32,3 +32,10 @@ One line per real design choice. Add a line when the choice changes the code or 
 - 2026-12-07: The first Tickets module keeps its rows in an in-memory `DataStore` with the same columns as `docs/erd.dbml`, so moving to Prisma changes where rows live, not the service rules.
 - 2026-12-07: Until login exists (M3), the caller is given by an `X-User-Id` header read by a temporary guard. Routes return 401 without it, and the role and ownership rules can be tested now. M3 swaps the guard for JWT; `@CurrentUser()` stays.
 - 2026-12-07: The API seed has a second requester (id 4), so "someone else's ticket returns 404" can be tested.
+- 2026-12-07: PostgreSQL 17 runs in Docker (`docker-compose.yml` at the repository root), with a second database, helpdesk_test, so the e2e tests never touch development data. Prisma 7 connects through the `@prisma/adapter-pg` driver adapter, with one global PrismaService.
+- 2026-12-07: User 1-N Ticket, twice: requesterId (required) and assigneeId (optional, set to null if that user is deleted). Two named relations because both point at User.
+- 2026-12-07: Category 1-N Ticket with onDelete Restrict: the database refuses to delete a category that still has tickets, which backs up the 400 in the service.
+- 2026-12-07: Ticket N-N Tag through the TicketTag join table, whose primary key is the pair (ticketId, tagId), so a tag is on a ticket only once. Deleting a ticket or a tag deletes its links (Cascade).
+- 2026-12-07: Ticket 1-N Comment with onDelete Cascade: deleting a ticket deletes its comments. Comment also points at User three times (author, editedBy, hiddenBy).
+- 2026-12-07: Category and Tag are trees: parentId points at the same table (a self-relation), null for a root, onDelete Restrict so a node with children cannot be deleted.
+- 2026-12-07: ActivityLog.entityId is a plain number, not a relation, so log entries survive a deleted ticket. ActivityLog.userId is a relation, set to null for a failed login.

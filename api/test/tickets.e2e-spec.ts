@@ -2,10 +2,14 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { loadSeed } from '../prisma/load-seed.js';
 import { AppModule } from '../src/app.module.js';
 import { createValidationPipe } from '../src/common/validation.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 
-// Each status code in docs/api-contract.md "Tickets", against the seeded users:
+// Each status code in docs/api-contract.md "Tickets", against the test database
+// (TEST_DATABASE_URL), which is emptied and seeded again before every test.
+// Seeded users:
 // 1 = requester (owns tickets 1 to 6), 2 = agent, 3 = admin, 4 = another requester (owns 7)
 const REQUESTER = { 'x-user-id': '1' };
 const AGENT = { 'x-user-id': '2' };
@@ -25,7 +29,7 @@ describe('Tickets (e2e)', () => {
   let app: INestApplication<App>;
   const api = () => request(app.getHttpServer());
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -34,7 +38,12 @@ describe('Tickets (e2e)', () => {
     await app.init();
   });
 
-  afterEach(async () => {
+  // every test starts from the seed, whatever the test before it changed
+  beforeEach(async () => {
+    await loadSeed(app.get(PrismaService));
+  });
+
+  afterAll(async () => {
     await app.close();
   });
 

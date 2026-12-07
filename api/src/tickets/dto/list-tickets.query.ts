@@ -14,7 +14,7 @@ import {
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
-} from '../../data/rows.js';
+} from '../../common/enums.js';
 
 // Query of GET /tickets and GET /tickets/mine. Query values arrive as strings,
 // so @Type(() => Number) converts them before @IsInt checks them.

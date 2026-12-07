@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { DataStore } from '../data/data-store.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from './auth-user.js';
 
 // TEMPORARY until login exists (M3, week 8). The caller says who they are with an
@@ -14,21 +14,21 @@ import type { AuthUser } from './auth-user.js';
 // controllers and services keep using @CurrentUser() unchanged.
 @Injectable()
 export class DevUserGuard implements CanActivate {
-  constructor(private readonly store: DataStore) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
       .switchToHttp()
       .getRequest<Request & { user?: AuthUser }>();
     const id = Number(request.header('x-user-id'));
-    const user = this.store.users.find((row) => row.id === id);
+    const user = Number.isInteger(id)
+      ? await this.prisma.user.findUnique({
+          where: { id },
+          select: { id: true, name: true, email: true, role: true },
+        })
+      : null;
     if (!user) throw new UnauthorizedException('Sign in first.');
-    request.user = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-    };
+    request.user = user;
     return true;
   }
 }

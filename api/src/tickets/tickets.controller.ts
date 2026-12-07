@@ -61,6 +61,6 @@ export class TicketsController {
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthUser) {
-    this.tickets.remove(id, user);
+    return this.tickets.remove(id, user);
   }
 }

@@ -1,6 +1,6 @@
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
-import { TICKET_STATUSES, type TicketStatus } from '../../data/rows.js';
+import { TICKET_STATUSES, type TicketStatus } from '../../common/enums.js';
 import { CreateTicketDto } from './create-ticket.dto.js';
 
 // PATCH /tickets/:id body: every field optional. Content fields come from the create DTO;

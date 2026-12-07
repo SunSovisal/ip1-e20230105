@@ -3,7 +3,7 @@ import type {
   Role,
   TicketPriority,
   TicketStatus,
-} from '../data/rows.js';
+} from '../common/enums.js';
 
 // The response shapes from docs/api-contract.md ("Response shapes"). Dates go out as ISO strings.
 

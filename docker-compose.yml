@@ -1,0 +1,25 @@
+# Run from the repository root.
+#   docker compose up -d     start PostgreSQL for development
+#   docker compose down      stop it (the data stays in the pgdata volume)
+#   docker compose down -v   stop it and delete the data
+# M5 adds the api and frontend services here. 
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: helpdesk
+      POSTGRES_PASSWORD: helpdesk
+      POSTGRES_DB: helpdesk
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # creates helpdesk_test for the e2e tests, on the first start only
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U helpdesk']
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
