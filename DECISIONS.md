@@ -28,3 +28,7 @@ One line per real design choice. Add a line when the choice changes the code or 
 - 2026-11-28: Any agent or admin comment, public or internal, ends the author's edit window; each comment carries canEdit for the caller.
 - 2026-11-28: Ticket lists are sorted newest first.
 - 2026-11-28: An admin can switch a user between REQUESTER and AGENT (PATCH /users/:id/role); admins come only from the seed, nobody changes their own role, and an agent with assigned tickets that are not closed stays an agent (FR-52).
+- 2026-12-07: The backend lives in `api/` (the handout's `npx @nestjs/cli new api`). The CLI now makes a NestJS 12 project: ESM (relative imports end in `.js`) and Vitest instead of Jest. The Nest Observe telemetry module it adds was removed.
+- 2026-12-07: The first Tickets module keeps its rows in an in-memory `DataStore` with the same columns as `docs/erd.dbml`, so moving to Prisma changes where rows live, not the service rules.
+- 2026-12-07: Until login exists (M3), the caller is given by an `X-User-Id` header read by a temporary guard. Routes return 401 without it, and the role and ownership rules can be tested now. M3 swaps the guard for JWT; `@CurrentUser()` stays.
+- 2026-12-07: The API seed has a second requester (id 4), so "someone else's ticket returns 404" can be tested.

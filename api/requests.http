@@ -1,0 +1,210 @@
+# Every Tickets route from docs/api-contract.md, with the answer each one should give.
+# Run with the VS Code "REST Client" extension (or the JetBrains HTTP client):
+# start the API with `npm run start:dev`, then click "Send Request" above a request.
+#
+# Until login exists (M3), X-User-Id says who is calling:
+#   1 = requester (owns tickets 1 to 6)   2 = agent   3 = admin   4 = another requester (owns 7)
+# The data is in memory: restart the API to get the seed back.
+
+@api = http://localhost:3000
+@json = application/json
+
+### 401: no caller
+GET {{api}}/tickets/mine
+
+### 200: my tickets, newest first, page format { data, meta }
+GET {{api}}/tickets/mine
+X-User-Id: 1
+
+### 200: filters and paging (title search, status, area, page size)
+GET {{api}}/tickets/mine?q=password&status=IN_PROGRESS&pageSize=5
+X-User-Id: 1
+
+### 200: a category filter includes the categories under it (1 = Hardware)
+GET {{api}}/tickets?categoryId=1
+X-User-Id: 2
+
+### 400: pageSize above 50
+GET {{api}}/tickets/mine?pageSize=51
+X-User-Id: 1
+
+### 400: an unknown query parameter
+GET {{api}}/tickets/mine?sort=title
+X-User-Id: 1
+
+### 403: a requester cannot list every ticket
+GET {{api}}/tickets
+X-User-Id: 1
+
+### 200: staff can
+GET {{api}}/tickets
+X-User-Id: 2
+
+### 200: my ticket, with public comments only
+GET {{api}}/tickets/1
+X-User-Id: 1
+
+### 200: staff also see the internal note
+GET {{api}}/tickets/1
+X-User-Id: 2
+
+### 404: someone else's ticket, the same answer as an unknown id
+GET {{api}}/tickets/7
+X-User-Id: 1
+
+### 404: unknown id
+GET {{api}}/tickets/999
+X-User-Id: 1
+
+### 400: id is not a number (ParseIntPipe)
+GET {{api}}/tickets/abc
+X-User-Id: 1
+
+### 201: create (area is trimmed, the repeated tag is stored once)
+POST {{api}}/tickets
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Mouse does not work",
+  "description": "The mouse in J609 does not move the pointer at all.",
+  "priority": "LOW",
+  "categoryId": 4,
+  "tagIds": [12, 12],
+  "area": "  J609 "
+}
+
+### 400: field messages (title too short, description too short, bad priority, categoryId as a string)
+POST {{api}}/tickets
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "ab",
+  "description": "short",
+  "priority": "URGENT",
+  "categoryId": "4"
+}
+
+### 400: a field the API does not know ("property role should not exist")
+POST {{api}}/tickets
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Mouse does not work",
+  "description": "The mouse in J609 does not move the pointer at all.",
+  "priority": "LOW",
+  "categoryId": 4,
+  "role": "ADMIN"
+}
+
+### 400: unknown category
+POST {{api}}/tickets
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Mouse does not work",
+  "description": "The mouse in J609 does not move the pointer at all.",
+  "priority": "LOW",
+  "categoryId": 99
+}
+
+### 400: inactive tag (21 = Old campus)
+POST {{api}}/tickets
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Mouse does not work",
+  "description": "The mouse in J609 does not move the pointer at all.",
+  "priority": "LOW",
+  "categoryId": 4,
+  "tagIds": [21]
+}
+
+### 200: the owner edits an OPEN ticket ("" clears the area)
+PATCH {{api}}/tickets/1
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Desktop in J609 will not boot",
+  "area": ""
+}
+
+### 400: the owner edits a ticket that is not OPEN ("Only open tickets can be edited.")
+PATCH {{api}}/tickets/2
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "New title"
+}
+
+### 403: a requester sends status, even on their own ticket
+PATCH {{api}}/tickets/1
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "status": "CLOSED"
+}
+
+### 404: a requester edits someone else's ticket
+PATCH {{api}}/tickets/7
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "title": "Mine now"
+}
+
+### 200: staff assign an OPEN ticket, which moves it to IN_PROGRESS
+PATCH {{api}}/tickets/4
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "assigneeId": 2
+}
+
+### 400: the assignee must be an agent or admin
+PATCH {{api}}/tickets/1
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "assigneeId": 4
+}
+
+### 400: invalid status
+PATCH {{api}}/tickets/1
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "status": "DONE"
+}
+
+### 200: staff reopen a CLOSED ticket
+PATCH {{api}}/tickets/5
+X-User-Id: 3
+Content-Type: {{json}}
+
+{
+  "status": "OPEN"
+}
+
+### 403: an agent cannot delete
+DELETE {{api}}/tickets/1
+X-User-Id: 2
+
+### 204: an admin deletes (send it again: 404)
+DELETE {{api}}/tickets/1
+X-User-Id: 3
+
+### 404: unknown id
+DELETE {{api}}/tickets/999
+X-User-Id: 3
