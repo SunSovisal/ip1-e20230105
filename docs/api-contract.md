@@ -19,7 +19,7 @@ Every rule here comes from `docs/SPEC.md`. The FR column points back to it. The 
 | Unknown body fields | Rejected with **400** (`ValidationPipe` with `whitelist` and `forbidNonWhitelisted`). |
 | Hidden data | No response ever contains `passwordHash`, a token other than the login token, or the text of a hidden comment. (FR-05, FR-44) |
 | Not yours = not found | A requester asking for, editing or commenting on another requester's ticket gets the same **404** as an unknown id, so the ticket's existence is not revealed. (FR-12) |
-| Order of checks | 401 (token) → 403 (preset password) → 400 (body / params shape) → 404 (exists and visible to you) → 403 (role may do this) → 400 (business rule, e.g. ticket not OPEN). |
+| Order of checks | 401 (token) → 403 (preset password) → 400 (body / params shape) → 404 (exists and visible to you) → 403 (role may do this) → 400 (business rule, e.g. ticket not OPEN). A route that only staff or only an admin may call checks the role **before** looking anything up, as the roles guard will in M3: it answers 403 even for an unknown id. |
 
 ### Error format (all endpoints)
 
@@ -203,7 +203,7 @@ interface ActivityLogEntry {
 
 | Method | Path | Who can call | Request body | Success | Errors | FR |
 |---|---|---|---|---|---|---|
-| POST | /auth/register | public | `{ name, email, password }` | 201 `{ accessToken, user: User }` | 400 invalid body or a `role` field, 409 email already registered | FR-01, FR-04, FR-05 |
+| POST | /auth/register | public | `{ name, email, password }` | 201 `User` (no token: sign in next) | 400 invalid body or a `role` field, 409 email already registered | FR-01, FR-04, FR-05 |
 | POST | /auth/login | public | `{ email, password }` | 200 `{ accessToken, user: User }` | 400 invalid body, 401 `"Wrong email or password."` | FR-02, FR-03, FR-04 |
 | GET | /auth/me | any (also while blocked) | – | 200 `User` | – | FR-50 |
 | POST | /auth/change-password | any, only while `mustChangePassword` is true | `{ newPassword, confirmPassword }` | 200 `User` (now `mustChangePassword: false`) | 400 missing field, mismatch, or new password equals the student id; 403 `"Password already changed."` | FR-50 |
@@ -215,7 +215,7 @@ Body rules:
 - `password` / `newPassword`: string, 8–72 characters (72 is bcrypt's limit).
 - `confirmPassword` must equal `newPassword`.
 - "The student id" is the part of the seeded email before `@` (`e20230105@gmail.com` → `e20230105`), compared case-insensitively.
-- Register always creates a `REQUESTER` with `mustChangePassword: false`. See open decision 1 about a `role` field in the body.
+- Register always creates a `REQUESTER` with `mustChangePassword: false`. A `role` field in the body → 400. Register does not sign in: the client then calls `POST /auth/login` (decision 6).
 - The 401 message is the same for an unknown email and a wrong password, so it does not reveal which emails exist.
 
 Activity log: `USER_REGISTER`, `USER_LOGIN`, `USER_LOGIN_FAILED` (newValue `{ email }`, no user), `USER_PASSWORD_CHANGE` (no old or new value: the passwords are never logged). `USER_PASSWORD_RESET` is written by the admin reset in Users, also without passwords.
@@ -315,7 +315,7 @@ Rules:
 - `name`: trimmed, 2–60 characters.
 - `parentId`: `null` (root) or an existing node **of the same tree**. Categories and tags are separate tables, so a tag can never be a category's parent.
 - `parentId` is set **only on create**. A node cannot be moved afterwards: a `parentId` field in PATCH is an unknown field → 400. Because a new node never has children, the trees can never contain a loop.
-- Sibling names are unique, case-insensitive (`409`). See open decision 3.
+- Sibling names are unique, case-insensitive (`409`, decision 3).
 - Deactivating a node keeps it on old tickets. The pickers (client side) offer a node only when it **and every ancestor** are active (FR-33, FR-35).
 - A category with children or tickets cannot be deleted (400 names the reason). A tag with children cannot be deleted; a tag without children is removed from every ticket in the same transaction.
 
@@ -326,9 +326,10 @@ Activity log: `CATEGORY_CREATE`, `CATEGORY_RENAME`, `CATEGORY_DEACTIVATE`, `CATE
 | Method | Path | Who can call | Query | Success | Errors | FR |
 |---|---|---|---|---|---|---|
 | GET | /users | staff | `role` (repeatable: `?role=AGENT&role=ADMIN`) | 200 `User[]` sorted by name | 400 bad role, 403 requester | FR-16 (assignee picker), Staff screen |
+| PATCH | /users/:id/role | admin | `{ role }`: `REQUESTER` or `AGENT` | 200 `User` | 400 `ADMIN` as the role, an admin as the target, your own account, or an agent with assigned tickets that are not CLOSED; 403 agent or requester; 404 unknown | FR-52 |
 | POST | /users/:id/reset-password | admin | – | 200 `{ user: User, temporaryPassword }` (user now has `mustChangePassword: true`) | 400 own account, 403 agent or requester, 404 unknown | FR-51 |
 
-There is no user create, edit or delete beyond `/auth` and the password reset above: roles come from the seed (SPEC, Out of scope). The reset generates a random 10-character `temporaryPassword` (letters and digits, no look-alike characters such as 0/O or 1/l), stores only its bcrypt hash, returns it **once** in the response, and writes `USER_PASSWORD_RESET` without it. When that user then calls `POST /auth/change-password`, a new password equal to the temporary one → 400.
+There is no user create or delete beyond `/auth`. Admin accounts come only from the seed; the role change above only switches between REQUESTER and AGENT and writes `USER_ROLE_CHANGE` (old and new role). The reset generates a random 10-character `temporaryPassword` (letters and digits, no look-alike characters such as 0/O or 1/l), stores only its bcrypt hash, returns it **once** in the response, and writes `USER_PASSWORD_RESET` without it. When that user then calls `POST /auth/change-password`, a new password equal to the temporary one → 400.
 
 ### Activity log
 
@@ -341,7 +342,7 @@ There is no POST, PATCH or DELETE: the services write entries in the same transa
 **Actions** (`ActivityAction`):
 
 ```
-USER_REGISTER  USER_LOGIN  USER_LOGIN_FAILED  USER_PASSWORD_CHANGE  USER_PASSWORD_RESET
+USER_REGISTER  USER_LOGIN  USER_LOGIN_FAILED  USER_PASSWORD_CHANGE  USER_PASSWORD_RESET  USER_ROLE_CHANGE
 TICKET_CREATE  TICKET_UPDATE  TICKET_STATUS_CHANGE  TICKET_ASSIGN  TICKET_REOPEN  TICKET_DELETE  TICKET_TAG_REMOVE
 COMMENT_CREATE  COMMENT_UPDATE  COMMENT_HIDE
 CATEGORY_CREATE  CATEGORY_RENAME  CATEGORY_DEACTIVATE  CATEGORY_ACTIVATE  CATEGORY_DELETE
@@ -357,22 +358,44 @@ TAG_CREATE  TAG_RENAME  TAG_DEACTIVATE  TAG_ACTIVATE  TAG_DELETE
 | Comments | 3 | create, read (inside ticket detail), update, delete (hide) |
 | Categories | 4 | create, read, update, delete |
 | Tags | 4 | create, read, update, delete |
-| Users | 2 | read, password reset |
+| Users | 3 | read, role change, password reset |
 | Activity log | 1 | read |
-| **Total** | **25** | full CRUD on Tickets, Comments, Categories, Tags (M2 needs 3) |
+| **Total** | **26** | full CRUD on Tickets, Comments, Categories, Tags (M2 needs 3) |
 
-## Open decisions
+## Screens → endpoints
 
-These are choices the spec does not settle, or where this contract changes it. Each one becomes a line in `DECISIONS.md` once agreed.
+The pages of the Vue app (`frontend/src/router/index.ts`) and the API calls each one makes. A page URL such as `/staff` is a frontend route, not an endpoint. ⏳ marks a screen from the SPEC that the frontend does not have yet.
 
-1. **`role` in the register body → 400, not ignored.** FR-01 says a role in the body "is ignored", but a global `ValidationPipe` with `forbidNonWhitelisted` rejects unknown fields. The user still cannot choose a role either way. Update FR-01 to "returns 400".
-2. **409 for an email that is already registered.** The spec lists only 400 for register.
-3. **409 for a duplicate sibling name** in a tree (two "Laptop" nodes under "Hardware"). Not in the spec.
-4. **Two list endpoints**: `GET /tickets/mine` for "my tickets" (anyone) and `GET /tickets` for the inbox (staff, 403 for a requester, FR-15). In the controller, `@Get('mine')` must come before `@Get(':id')`.
-5. **Hiding a comment is `DELETE /comments/:id`** (soft delete, 204), and the response shape uses `body: null, hidden: true` instead of the literal text "Comment removed".
-6. **Register returns a token** (`201 { accessToken, user }`) so the UI does not call login straight after.
-7. **Passwords are 8–72 characters.** The spec sets no length.
-8. **Nodes cannot be moved.** `parentId` is set only on create, so no loop check is needed. FR-28 and US-08 drop the "would create a loop" clause.
-9. **Any staff comment after it ends the author's edit window**, public or internal (FR-43 says "no agent or admin comment"). The requester cannot see internal notes, which is why each comment carries `canEdit`.
-10. **Lists are sorted newest first** (`createdAt` desc). The spec only sets the order for the activity log.
-11. **A forgotten password is reset by an admin, not by email.** `POST /users/:id/reset-password` sets a random temporary password, shown to the admin once, and sets `mustChangePassword`, so the user goes through the change-password screen again. There is no email sending, so the account email cannot be changed and there is no self-service reset (FR-51).
+| Screen (SPEC order) | Frontend route | Who sees it | API calls |
+|---|---|---|---|
+| 1. Sign in | `/login` | not logged in | `POST /auth/login` |
+| 2. Change password | `/change-password` | logged in, while `mustChangePassword` | `POST /auth/change-password` |
+| 3. Register | `/register` | not logged in | `POST /auth/register` |
+| 4. My tickets | `/tickets` | any | `GET /tickets/mine`, `GET /categories`, `GET /tags` (filters) |
+| 5. New ticket | `/tickets/new` | any | `GET /categories`, `GET /tags` (pickers), `POST /tickets` |
+| 6. Edit ticket | `/tickets/:id/edit` | owner while OPEN, staff | `GET /tickets/:id`, `GET /categories`, `GET /tags`, `PATCH /tickets/:id` |
+| 7. Requester ticket | `/tickets/:id` | owner | `GET /tickets/:id` (includes comments), `GET /tickets/:id/image`, `POST /tickets/:id/comments`, `PATCH /comments/:id`, `DELETE /comments/:id` |
+| 8–9. Inbox (board and list) | `/inbox` | staff | `GET /tickets` (board: once per status), `GET /categories`, `GET /tags`, `PATCH /tickets/:id` (drag to another column = new status) |
+| 10. Agent ticket | `/tickets/:id` | staff | as screen 7, plus `GET /users?role=AGENT&role=ADMIN` (assignee picker), `PATCH /tickets/:id` (`status`, `assigneeId`), `DELETE /tickets/:id` (admin) |
+| 11. Categories and tags ⏳ | `/catalog` | staff | `GET`, `POST`, `PATCH`, `DELETE` on `/categories` and `/tags` |
+| 12. Activity log ⏳ | `/activity` | staff | `GET /activity-logs` |
+| Staff | `/staff` | admin | `GET /users`, `PATCH /users/:id/role` (Make agent / Make requester), `POST /users/:id/reset-password` |
+| 13. Not found | any other URL | anyone | none |
+| Every page | – | logged in | `GET /auth/me` when the app starts with a saved token |
+
+## Decisions
+
+Choices the SPEC did not settle, or where this contract changed it. Each one is also a dated line in `DECISIONS.md`.
+
+1. **A `role` field in the register body returns 400.** The global `ValidationPipe` rejects every unknown field, so there is no special case. The user still cannot choose a role (FR-01).
+2. **Register with an email that already exists returns 409.**
+3. **Sibling names are unique**, case-insensitive (409): no two "Laptop" nodes under "Hardware".
+4. **Two list endpoints:** `GET /tickets/mine` for anyone, `GET /tickets` for staff only (403 for a requester, FR-15). In the controller, `@Get('mine')` comes before `@Get(':id')`.
+5. **Hiding a comment is `DELETE /comments/:id`** (204). The row stays for the activity log; the API returns it as `body: null, hidden: true` and the UI shows "Comment removed".
+6. **Register does not sign in.** `POST /auth/register` returns 201 with the user and no token; the client then calls `POST /auth/login`.
+7. **Passwords are 8 to 72 characters** (72 is the bcrypt limit).
+8. **Tree nodes cannot be moved.** `parentId` is set only on create, so the trees can never contain a loop (FR-28).
+9. **Any agent or admin comment after it**, public or internal, ends the author's edit window (FR-43). Each comment carries `canEdit` for the caller.
+10. **Lists are sorted newest first** (`createdAt` desc).
+11. **A forgotten password is reset by an admin, not by email.** `POST /users/:id/reset-password` sets a random temporary password, shown to the admin once, and sets `mustChangePassword`. The account email cannot be changed because the app sends no email (FR-51).
+12. **An admin can switch a user between REQUESTER and AGENT** with `PATCH /users/:id/role`. Admins come only from the seed, nobody changes their own role, and an agent with assigned tickets that are not CLOSED stays an agent (FR-52).

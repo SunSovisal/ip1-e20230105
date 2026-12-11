@@ -4,12 +4,19 @@ import { validateLogin, type LoginErrors } from '@/lib/authForm'
 import { homeRouteName } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
-const draft = reactive({ email: '', password: '' })
+// after register: say so and fill in the email
+const registered = route.query.registered === '1'
+
+const draft = reactive({
+  email: typeof route.query.email === 'string' ? route.query.email : '',
+  password: '',
+})
 const fieldErrors = ref<LoginErrors>({})
 const tried = ref(false)
 const submitting = ref(false)
@@ -51,6 +58,7 @@ async function onSubmit() {
         <p class="muted">Use the email you registered with.</p>
       </div>
       <p v-if="auth.error" class="banner banner-error">{{ auth.error }}</p>
+      <p v-else-if="registered" class="banner">Account created. Sign in to continue.</p>
       <div class="field">
         <label class="label" for="login-email">Email</label>
         <input

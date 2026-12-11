@@ -1,0 +1,167 @@
+// Same tables, columns and relations as docs/erd.dbml.
+// After a change: npx prisma migrate dev --name <what-changed>, then read the SQL it wrote.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  REQUESTER
+  AGENT
+  ADMIN
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CommentVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+model User {
+  id                 Int      @id @default(autoincrement())
+  email              String   @unique // stored lower-case
+  name               String
+  passwordHash       String // bcrypt; never returned by the API
+  role               Role     @default(REQUESTER)
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  requestedTickets Ticket[]      @relation("TicketRequester")
+  assignedTickets  Ticket[]      @relation("TicketAssignee")
+  comments         Comment[]     @relation("CommentAuthor")
+  editedComments   Comment[]     @relation("CommentEditor")
+  hiddenComments   Comment[]     @relation("CommentHider")
+  activityLogs     ActivityLog[]
+}
+
+model Ticket {
+  id                Int            @id @default(autoincrement())
+  title             String         @db.VarChar(120)
+  description       String
+  status            TicketStatus   @default(OPEN)
+  priority          TicketPriority
+  area              String?        @db.VarChar(80)
+  imageFileName     String?
+  imageOriginalName String?
+  imageMimeType     String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // a category in use cannot be deleted (Restrict); users are never deleted
+  categoryId  Int
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  requesterId Int
+  requester   User     @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assigneeId  Int?
+  assignee    User?    @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  tags     TicketTag[]
+  comments Comment[]
+
+  @@index([requesterId])
+  @@index([assigneeId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Comment {
+  id         Int               @id @default(autoincrement())
+  body       String
+  visibility CommentVisibility @default(PUBLIC)
+  createdAt  DateTime          @default(now())
+  editedAt   DateTime?
+  hiddenAt   DateTime? // set = shown as "Comment removed"; the text stays for the log
+
+  // deleting a ticket deletes its comments (Cascade)
+  ticketId   Int
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   Int
+  author     User   @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  editedById Int?
+  editedBy   User?  @relation("CommentEditor", fields: [editedById], references: [id], onDelete: SetNull)
+  hiddenById Int?
+  hiddenBy   User?  @relation("CommentHider", fields: [hiddenById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+// A tree: parentId points to another row of the same table (null = root)
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(60)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parentId Int?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  tickets  Ticket[]
+
+  @@index([parentId])
+}
+
+model Tag {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(60)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parentId Int?
+  parent   Tag?        @relation("TagTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Tag[]       @relation("TagTree")
+  tickets  TicketTag[]
+
+  @@index([parentId])
+}
+
+// Join table for Ticket N-N Tag. The pair is the primary key, so a tag is on a ticket once.
+model TicketTag {
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tagId    Int
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([ticketId, tagId])
+  @@index([tagId])
+}
+
+model ActivityLog {
+  id         Int      @id @default(autoincrement())
+  action     String // e.g. TICKET_CREATE (list in docs/api-contract.md)
+  entityType String // USER, TICKET, COMMENT, CATEGORY or TAG
+  entityId   Int? // a plain number, not a relation: the entry survives a deleted ticket
+  oldValue   Json?
+  newValue   Json?
+  createdAt  DateTime @default(now())
+
+  userId Int? // null for a failed login
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
+  @@index([entityType, entityId])
+}

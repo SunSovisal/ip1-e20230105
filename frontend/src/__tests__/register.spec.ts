@@ -46,6 +46,8 @@ describe('register service', () => {
     expect(user.role).toBe('REQUESTER')
     expect(user.email).toBe('dara@gmail.com')
     expect(user).not.toHaveProperty('password')
+    // register does not sign in: no session until POST /auth/login
+    expect(localStorage.getItem('helpdesk.session')).toBeNull()
     await expect(register(good)).rejects.toThrow(/already exists/)
   })
 })

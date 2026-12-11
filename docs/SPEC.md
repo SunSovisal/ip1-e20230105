@@ -21,7 +21,7 @@ A visitor who registers becomes a requester. Agent and admin accounts come from 
 |---|---|
 | Requester | Register and log in, create tickets with an optional error image, view and edit their own open tickets, choose an active category and tags, set an optional area, and post, edit, or hide their own public comments while the ticket is still open and unanswered |
 | Agent | Everything a requester can do, on any ticket, plus the inbox, assign, close, and reopen, public replies and internal notes, edit or hide any comment, add, rename, deactivate, and delete category and tag nodes, and read the activity log |
-| Admin | Everything an agent can do, plus permanently delete a ticket and reset another user's forgotten password to a temporary one |
+| Admin | Everything an agent can do, plus permanently delete a ticket, reset another user's forgotten password to a temporary one, and turn a requester into an agent or back |
 
 Every ticket has one category from a category tree and any number of tags from a separate tag tree. Area is optional. It names the place, for example J609 or Lab B / Room 204. A category or tag can be renamed or marked inactive. An inactive node stays on old tickets and is hidden when someone opens a new ticket. Every change is written to an activity log that agents and admins can read. At least one account per role is seeded.
 
@@ -120,7 +120,7 @@ Each story has a goal and the rules that make it done. The Requirements section 
 
 Goal: a visitor registers and logs in, and only sees what their role allows.
 
-- POST /auth/register creates a user with a hashed password. The default role is REQUESTER. The body cannot set the role.
+- POST /auth/register creates a user with a hashed password. The default role is REQUESTER, and a role in the body returns 400. Register does not sign in: the sign-in page opens with the email filled in.
 - POST /auth/login returns a JWT for a correct email and password.
 - A seeded account has email studentId@gmail.com, for example e20230105@gmail.com, and the initial password is that student id. The stored value is the hash.
 - When that account still has the preset password, login still returns a JWT, and the UI shows only the change-password screen. Every other app page redirects there. Every other protected API call returns 403 until the password is changed.
@@ -243,7 +243,7 @@ Requirements: FR-26 to FR-28 and FR-34 to FR-37. Choosing them on a ticket: FR-2
 
 Goal: an agent sees every action, including the old and new values.
 
-- Each of these actions adds one log entry: register, login, failed login, password change, password reset, ticket create, ticket edit, status change, assignment, ticket reopen, ticket delete, comment create, comment edit, comment hide, category or tag create, rename, deactivate, and delete.
+- Each of these actions adds one log entry: register, login, failed login, password change, password reset, role change, ticket create, ticket edit, status change, assignment, ticket reopen, ticket delete, comment create, comment edit, comment hide, category or tag create, rename, deactivate, and delete.
 - An entry shows who did it (or the email tried, for a failed login), the action, what it was done to, the old value, the new value, and the time.
 - Hiding a comment stores the original comment text in that log entry.
 - GET /activity-logs returns entries newest first, with paging and a filter by action and by user. Agents and admins can call it. A requester gets 403. A missing token gets 401.
@@ -270,13 +270,14 @@ Requirements: FR-25.
 
 | ID | Requirement | Story |
 |---|---|---|
-| FR-01 | A visitor can register with email and password. The default role is REQUESTER and the password is stored hashed. A role in the body is ignored. | US-01 |
+| FR-01 | A visitor can register with name, email and password. The default role is REQUESTER and the password is stored hashed. A role in the body returns 400. Register does not sign in: the visitor then signs in with POST /auth/login. | US-01 |
 | FR-02 | A registered user can log in with email and password and gets a JWT. | US-01 |
 | FR-03 | A wrong password or unknown email returns 401 with a clear message. | US-01 |
 | FR-04 | An invalid register or login body (missing fields, bad email) returns 400. | US-01 |
 | FR-05 | API responses never include passwordHash. | US-01 |
 | FR-50 | A seeded account email is studentId@gmail.com and the initial password is that student id, stored hashed. Until POST /auth/change-password succeeds, the UI shows only the change-password screen and every other protected call returns 403. The new password must not equal the student id. A self-registered user skips this screen. The log entry for the change does not contain either password. | US-01 |
 | FR-51 | An admin can reset another user's password with POST /users/:id/reset-password. The API generates a random temporary password, stores only its hash, and returns it once in the response so the admin can give it to the user. mustChangePassword becomes true, so FR-50 applies again at the next sign in, and the new password must differ from the temporary one. Resetting your own account returns 400, and an agent or requester gets 403. The log entry contains neither password. | US-01 |
+| FR-52 | An admin can change another user's role between REQUESTER and AGENT with PATCH /users/:id/role. Admin accounts come only from the seed: setting ADMIN, changing an admin, or changing your own role returns 400. An agent who still has assigned tickets that are not CLOSED cannot become a requester (400 with the count). An agent or requester gets 403. The log entry holds the old and the new role. | US-01 |
 
 ### Tickets: requester
 
@@ -406,6 +407,7 @@ Requirements: FR-25.
 | Change assignee | 403 | yes | yes | 401 |
 | Permanently delete a ticket | 403 | 403 | yes | 401 |
 | Reset another user's password to a temporary one | 403 | 403 | yes (not own account) | 401 |
+| Turn a requester into an agent, or an agent back into a requester | 403 | 403 | yes (not own account, not an admin) | 401 |
 | Read the activity log | 403 | yes | yes | 401 |
 
 A requester who asks for another user's ticket gets 404. An unknown id also gets 404. Editing someone else's ticket as a requester also gets 404.

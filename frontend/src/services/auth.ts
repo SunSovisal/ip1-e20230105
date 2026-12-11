@@ -5,6 +5,7 @@ import {
   type ChangePasswordDraft,
 } from '@/lib/authForm'
 import { users as seedUsers } from '@/mock/users'
+import { openAssignmentCount } from '@/services/ticket'
 import type { Account, Role, User } from '@/types/user'
 
 const USERS_KEY = 'helpdesk.users'
@@ -91,9 +92,8 @@ export async function register(input: RegisterInput): Promise<User> {
   }
   accounts.push(account)
   saveUsers(accounts)
-  const user = publicUser(account)
-  localStorage.setItem(SESSION_KEY, JSON.stringify(user))
-  return delay(user)
+  // 201 with the new user and no token: the visitor signs in next (decision 6)
+  return delay(publicUser(account))
 }
 
 function saveSession(user: User) {
@@ -151,26 +151,26 @@ export function logout() {
   localStorage.removeItem(SESSION_KEY)
 }
 
-export async function setRole(userId: number, role: Role): Promise<User> {
-  const accounts = readUsers()
-  const account = accounts.find((item) => item.id === userId)
-  if (!account) throw new AuthError('Account not found.')
-  account.role = role
-  saveUsers(accounts)
-  return delay(publicUser(account))
-}
-
 export function listUsers(): User[] {
   return readUsers().map(publicUser)
 }
-export async function promoteToAgent(actor: User, userId: number): Promise<User> {
-  if (actor.role !== 'ADMIN') throw new AuthError('Only an admin can change staff status.')
+
+// PATCH /users/:id/role (FR-52): admin only, between REQUESTER and AGENT. Admins come from the seed.
+export async function changeRole(actor: User, userId: number, role: Role): Promise<User> {
+  if (actor.role !== 'ADMIN') throw new AuthError('Only an admin can change a role.')
   if (actor.id === userId) throw new AuthError('You cannot change your own role.')
+  if (role !== 'REQUESTER' && role !== 'AGENT') {
+    throw new AuthError('A role can only be changed to requester or agent.')
+  }
   const accounts = readUsers()
   const account = accounts.find((item) => item.id === userId)
   if (!account) throw new AuthError('Account not found.')
-  if (account.role !== 'REQUESTER') throw new AuthError('Only a requester can be made an agent.')
-  account.role = 'AGENT'
+  if (account.role === 'ADMIN') throw new AuthError("An admin's role cannot be changed here.")
+  const open = role === 'REQUESTER' ? openAssignmentCount(account.id) : 0
+  if (open > 0) {
+    throw new AuthError(`${account.name} still has ${open} assigned tickets that are not closed.`)
+  }
+  account.role = role
   saveUsers(accounts)
   return delay(publicUser(account))
 }

@@ -103,7 +103,7 @@ describe('ticket service', () => {
     expect(saved.assignee?.name).toBe('Sun Sovisal')
     await expect(
       updateTicketWork(4, { assigneeId: null, status: 'CLOSED' }, requester),
-    ).rejects.toThrow()
+    ).rejects.toThrow('Only agents and admins can do this.')
   })
 
   it('refuses a requester comment on a closed ticket, but not a staff one', async () => {
@@ -115,7 +115,9 @@ describe('ticket service', () => {
 
   it('never sends internal notes or hidden text to a requester', async () => {
     const internal = await addComment(1, 'staff only', 'INTERNAL', agent)
-    await expect(addComment(1, 'sneaky', 'INTERNAL', requester)).rejects.toThrow()
+    await expect(addComment(1, 'sneaky', 'INTERNAL', requester)).rejects.toThrow(
+      'Only agents and admins can do this.',
+    )
     expect((await thread(1, requester)).some((c) => c.id === internal.id)).toBe(false)
     expect((await thread(1, agent)).some((c) => c.id === internal.id)).toBe(true)
 

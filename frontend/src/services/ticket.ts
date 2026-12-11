@@ -286,6 +286,12 @@ export async function updateTicketWork(
   return delay(detail(ticket, actor))
 }
 
+// tickets still assigned to someone and not CLOSED: an agent with any cannot become a requester
+export function openAssignmentCount(userId: number): number {
+  return tickets.filter((ticket) => ticket.assigneeId === userId && ticket.status !== 'CLOSED')
+    .length
+}
+
 export function listAssignees(): UserRef[] {
   return listUsers()
     .filter((user) => isStaff(user.role))
