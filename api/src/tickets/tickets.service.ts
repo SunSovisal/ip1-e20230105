@@ -73,9 +73,15 @@ export class TicketsService {
         requesterId: user.id, // status OPEN and no assignee come from the schema defaults
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
-      include: detailInclude,
+      select: { id: true },
     });
-    return this.presenter.detail(ticket, tree, user);
+    // read it back outside the write: Prisma wraps a nested write in a transaction, and an
+    // `include` there runs its queries side by side on one connection (the pg warning)
+    return this.presenter.detail(
+      await this.findVisible(ticket.id, user),
+      tree,
+      user,
+    );
   }
 
   async update(
@@ -138,24 +144,28 @@ export class TicketsService {
           ? { deleteMany: {}, create: tagIds.map((tagId) => ({ tagId })) }
           : undefined,
       },
-      include: detailInclude,
+      select: { id: true },
     });
-    return this.presenter.detail(updated, tree, user);
+    return this.presenter.detail(
+      await this.findVisible(updated.id, user),
+      tree,
+      user,
+    );
   }
 
   // DELETE /tickets/:id: admin only. The database deletes its comments and tag links (Cascade).
+  // The role is checked first, like the roles guard will in M3: every non-admin gets 403.
   async remove(id: number, user: AuthUser): Promise<void> {
-    await this.findVisible(id, user);
     if (user.role !== 'ADMIN')
       throw new ForbiddenException('Only an admin can delete a ticket.');
+    await this.findVisible(id, user);
     await this.prisma.ticket.delete({ where: { id } });
   }
 
-  // ---- helpers
-
-  // Every ticket route goes through here. Someone else's ticket gives the same 404
-  // as an unknown id, so a requester cannot learn which tickets exist
-  private async findVisible(id: number, user: AuthUser) {
+  // Every ticket route goes through here, and so do comments (CommentsService).
+  // Someone else's ticket gives the same 404 as an unknown id, so a requester
+  // cannot learn which tickets exist
+  async findVisible(id: number, user: AuthUser) {
     const ticket = await this.prisma.ticket.findUnique({
       where: { id },
       include: detailInclude,
@@ -189,8 +199,9 @@ export class TicketsService {
         : undefined,
     };
 
-    // the count and the page are read in one transaction, so they agree
-    const [total, rows] = await this.prisma.$transaction([
+    // two separate queries, each on its own pooled connection. A transaction here sent the
+    // relation queries side by side on one connection, which pg warns about (an error in pg 9).
+    const [total, rows] = await Promise.all([
       this.prisma.ticket.count({ where }),
       this.prisma.ticket.findMany({
         where,
