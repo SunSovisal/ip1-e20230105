@@ -22,7 +22,7 @@ The Pinia tickets store holds the shared ticket list (plus loading and error), b
 
 **Why did you choose this relation (1-N or N-N) between two of your entities?**
 
-_(Answer when M2 is ready.)_
+Ticket and Tag are N-N: one ticket can carry several tags (Year 1, Building J) and one tag labels many tickets, so neither table can hold the foreign key. The join table TicketTag holds the pair, and its primary key is (ticketId, tagId), so the database itself refuses the same tag twice on a ticket. Ticket and Comment are 1-N instead: a comment belongs to exactly one ticket, so Comment.ticketId is enough, with onDelete Cascade so an admin delete removes the thread. Category and Ticket are also 1-N, because a ticket has exactly one category, but with onDelete Restrict, so PostgreSQL refuses to delete a category that tickets still use even if the service check were missing. Each relation is one line in DECISIONS.md.
 
 ---
 
