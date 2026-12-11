@@ -37,7 +37,7 @@ Until login exists (M3), send `X-User-Id: <id>` to say who is calling.
 ```bash
 npm run lint
 npm test                   # unit tests (*.spec.ts beside the code)
-npm run test:e2e           # migrates helpdesk_test, then every ticket status code
+npm run test:e2e           # migrates helpdesk_test, then every status code (4 files)
 npm run build
 ```
 
@@ -56,7 +56,10 @@ npm run build
 | `src/app.module.ts` | root module: config, Prisma, feature modules |
 | `src/prisma/` | one shared `PrismaService` (pg driver adapter) |
 | `src/tickets/` | controller (routes), service (rules), presenter (response shapes), queries (`include`), DTOs |
+| `src/comments/` | create, edit and hide comments; reuses `TicketsService.findVisible` and the presenter's `canEdit` |
+| `src/categories/`, `src/tags/` | the two trees: list, add, rename, deactivate, delete |
+| `src/users/` | user list, role change, temporary password reset |
 | `src/auth/` | temporary `X-User-Id` caller guard and `@CurrentUser()`; replaced by JWT login in M3 |
-| `src/common/` | validation pipe, enums, string transforms, page format |
+| `src/common/` | validation pipe, enums, string transforms, page format, tree DTOs |
 | `prisma/` | schema, migrations, seed data and seed loader |
 | `src/generated/` | the Prisma client, made by `prisma generate` (gitignored) |

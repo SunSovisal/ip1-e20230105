@@ -39,3 +39,7 @@ One line per real design choice. Add a line when the choice changes the code or 
 - 2026-12-07: Ticket 1-N Comment with onDelete Cascade: deleting a ticket deletes its comments. Comment also points at User three times (author, editedBy, hiddenBy).
 - 2026-12-07: Category and Tag are trees: parentId points at the same table (a self-relation), null for a root, onDelete Restrict so a node with children cannot be deleted.
 - 2026-12-07: ActivityLog.entityId is a plain number, not a relation, so log entries survive a deleted ticket. ActivityLog.userId is a relation, set to null for a failed login.
+- 2026-12-11: Comments reuse the ticket rules instead of copying them: TicketsModule exports TicketsService (findVisible, the same 404 for someone else's ticket) and TicketPresenter (canEdit), and CommentsModule imports TicketsModule.
+- 2026-12-11: Routes only staff or only an admin may call check the role before looking anything up (403 even for an unknown id), as the M3 roles guard will. Ticket delete follows this too.
+- 2026-12-11: Ticket create and update write without `include`, then read the ticket back. Prisma wraps a nested write in a transaction, and an `include` inside it sent queries side by side on one connection, which pg warns about (an error in pg 9). The ticket list uses Promise.all instead of a transaction for the same reason.
+- 2026-12-11: Categories and tags share their DTOs (`src/common/tree.ts`) but keep two small services, one per table, so each module reads on its own.

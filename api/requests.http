@@ -1,10 +1,10 @@
-# Every Tickets route from docs/api-contract.md, with the answer each one should give.
+# Every route from docs/api-contract.md, with the answer each one should give.
 # Run with the VS Code "REST Client" extension (or the JetBrains HTTP client):
 # start the API with `npm run start:dev`, then click "Send Request" above a request.
 #
 # Until login exists (M3), X-User-Id says who is calling:
 #   1 = requester (owns tickets 1 to 6)   2 = agent   3 = admin   4 = another requester (owns 7)
-# The data is in memory: restart the API to get the seed back.
+# The data is in PostgreSQL: `npm run db:seed` puts the seed back.
 
 @api = http://localhost:3000
 @json = application/json
@@ -207,4 +207,239 @@ X-User-Id: 3
 
 ### 404: unknown id
 DELETE {{api}}/tickets/999
+X-User-Id: 3
+
+
+# ============================== Comments ==============================
+
+### 201: the owner comments on an OPEN ticket (PUBLIC by default)
+POST {{api}}/tickets/4/comments
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Still locked this morning."
+}
+
+### 201: staff write an internal note (the requester never receives it)
+POST {{api}}/tickets/4/comments
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "body": "Check the lockout policy first.",
+  "visibility": "INTERNAL"
+}
+
+### 403: a requester cannot write an internal note
+POST {{api}}/tickets/4/comments
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Secret",
+  "visibility": "INTERNAL"
+}
+
+### 400: an empty body
+POST {{api}}/tickets/4/comments
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "   "
+}
+
+### 400: a requester on a CLOSED ticket ("This ticket is closed.")
+POST {{api}}/tickets/5/comments
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Still broken"
+}
+
+### 404: someone else's ticket
+POST {{api}}/tickets/7/comments
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Hello"
+}
+
+### 403: the requester's comment 1 has an agent reply after it, so it is locked
+PATCH {{api}}/comments/1
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Edited"
+}
+
+### 403: a requester cannot touch an internal note
+PATCH {{api}}/comments/3
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "body": "Edited"
+}
+
+### 200: staff edit any comment (createdAt stays, editedAt and editedBy are set)
+PATCH {{api}}/comments/1
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "body": "It worked yesterday. This morning the screen stays black (edited)."
+}
+
+### 204: staff hide a comment (send it again: 409 already removed)
+DELETE {{api}}/comments/2
+X-User-Id: 2
+
+### 404: unknown comment
+DELETE {{api}}/comments/999
+X-User-Id: 2
+
+
+# ========================= Categories and tags =========================
+# /tags works the same way: replace /categories with /tags.
+
+### 200: every node, for any signed-in user
+GET {{api}}/categories
+X-User-Id: 1
+
+### 201: staff add a node under Hardware (1)
+POST {{api}}/categories
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "name": "Projector",
+  "parentId": 1
+}
+
+### 409: the same name under the same parent, ignoring case (send the one above first)
+POST {{api}}/categories
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "name": "PROJECTOR",
+  "parentId": 1
+}
+
+### 400: unknown parent
+POST {{api}}/categories
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "name": "Orphan",
+  "parentId": 999
+}
+
+### 403: a requester cannot change the trees
+POST {{api}}/categories
+X-User-Id: 1
+Content-Type: {{json}}
+
+{
+  "name": "Mine"
+}
+
+### 200: rename and deactivate (Laptop)
+PATCH {{api}}/categories/3
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "name": "Laptops",
+  "active": false
+}
+
+### 400: a node cannot be moved ("property parentId should not exist")
+PATCH {{api}}/categories/3
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "parentId": 6
+}
+
+### 400: Hardware has children ("Category has 4 child categories.")
+DELETE {{api}}/categories/1
+X-User-Id: 2
+
+### 400: Desktop is used by a ticket ("Category is used by 1 ticket.")
+DELETE {{api}}/categories/2
+X-User-Id: 2
+
+### 204: an unused leaf (Laptop)
+DELETE {{api}}/categories/3
+X-User-Id: 2
+
+### 204: a tag without children leaves every ticket that had it (Year 1)
+DELETE {{api}}/tags/3
+X-User-Id: 2
+
+
+# ================================ Users ================================
+
+### 200: everyone, by name (staff only)
+GET {{api}}/users
+X-User-Id: 2
+
+### 200: the assignee picker
+GET {{api}}/users?role=AGENT&role=ADMIN
+X-User-Id: 2
+
+### 403: a requester cannot list users
+GET {{api}}/users
+X-User-Id: 1
+
+### 200: the admin makes requester 4 an agent
+PATCH {{api}}/users/4/role
+X-User-Id: 3
+Content-Type: {{json}}
+
+{
+  "role": "AGENT"
+}
+
+### 400: the agent still has assigned tickets that are not closed
+PATCH {{api}}/users/2/role
+X-User-Id: 3
+Content-Type: {{json}}
+
+{
+  "role": "REQUESTER"
+}
+
+### 400: ADMIN is not offered as a role
+PATCH {{api}}/users/4/role
+X-User-Id: 3
+Content-Type: {{json}}
+
+{
+  "role": "ADMIN"
+}
+
+### 403: only an admin changes roles
+PATCH {{api}}/users/4/role
+X-User-Id: 2
+Content-Type: {{json}}
+
+{
+  "role": "AGENT"
+}
+
+### 200: a one-time temporary password for user 4
+POST {{api}}/users/4/reset-password
+X-User-Id: 3
+
+### 400: not your own account
+POST {{api}}/users/3/reset-password
 X-User-Id: 3
