@@ -1,11 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type AuthUser, isStaff } from '../auth/auth-user.js';
 import {
   type CreateNodeDto,
   plural,
@@ -21,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // GET /categories: every node, active or not. The client hides inactive ones in pickers.
+  // Every node, active or not. The client hides inactive ones in pickers.
   findAll(): Promise<TreeNode[]> {
     return this.prisma.category.findMany({
       select: treeSelect,
@@ -29,8 +27,7 @@ export class CategoriesService {
     });
   }
 
-  async create(dto: CreateNodeDto, user: AuthUser): Promise<TreeNode> {
-    this.requireStaff(user);
+  async create(dto: CreateNodeDto): Promise<TreeNode> {
     const parentId = dto.parentId ?? null;
     if (parentId !== null) {
       const parent = await this.prisma.category.findUnique({
@@ -47,12 +44,7 @@ export class CategoriesService {
     });
   }
 
-  async update(
-    id: number,
-    dto: UpdateNodeDto,
-    user: AuthUser,
-  ): Promise<TreeNode> {
-    this.requireStaff(user);
+  async update(id: number, dto: UpdateNodeDto): Promise<TreeNode> {
     const node = await this.findNode(id);
     if (dto.name !== undefined) {
       await this.requireUniqueName(dto.name, node.parentId, id);
@@ -67,8 +59,7 @@ export class CategoriesService {
 
   // Only a leaf with no tickets can go. The database would refuse too (onDelete: Restrict),
   // but checking first gives a clear 400 with the reason instead of a 500.
-  async remove(id: number, user: AuthUser): Promise<void> {
-    this.requireStaff(user);
+  async remove(id: number): Promise<void> {
     await this.findNode(id);
     const children = await this.prisma.category.count({
       where: { parentId: id },
@@ -87,16 +78,6 @@ export class CategoriesService {
       );
     }
     await this.prisma.category.delete({ where: { id } });
-  }
-
-  // ---- helpers
-
-  private requireStaff(user: AuthUser): void {
-    if (!isStaff(user)) {
-      throw new ForbiddenException(
-        'Only agents and admins can change categories.',
-      );
-    }
   }
 
   private async findNode(id: number) {

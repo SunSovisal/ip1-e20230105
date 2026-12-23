@@ -8,16 +8,12 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import type { AuthUser } from '../auth/auth-user.js';
-import { CurrentUser } from '../auth/current-user.decorator.js';
-import { DevUserGuard } from '../auth/dev-user.guard.js';
+import { Roles } from '../auth/auth.decorators.js';
 import { CreateNodeDto, UpdateNodeDto } from '../common/tree.js';
 import { TagsService } from './tags.service.js';
 
 @Controller('tags')
-@UseGuards(DevUserGuard)
 export class TagsController {
   constructor(private readonly tags: TagsService) {}
 
@@ -26,23 +22,23 @@ export class TagsController {
     return this.tags.findAll();
   }
 
+  // reading is for everyone (the pickers); changing is for staff
   @Post()
-  create(@Body() dto: CreateNodeDto, @CurrentUser() user: AuthUser) {
-    return this.tags.create(dto, user);
+  @Roles('AGENT', 'ADMIN')
+  create(@Body() dto: CreateNodeDto) {
+    return this.tags.create(dto);
   }
 
   @Patch(':id')
-  update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateNodeDto,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.tags.update(id, dto, user);
+  @Roles('AGENT', 'ADMIN')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateNodeDto) {
+    return this.tags.update(id, dto);
   }
 
   @Delete(':id')
+  @Roles('AGENT', 'ADMIN')
   @HttpCode(204)
-  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthUser) {
-    return this.tags.remove(id, user);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.tags.remove(id);
   }
 }

@@ -19,7 +19,7 @@ Every rule here comes from `docs/SPEC.md`. The FR column points back to it. The 
 | Unknown body fields | Rejected with **400** (`ValidationPipe` with `whitelist` and `forbidNonWhitelisted`). |
 | Hidden data | No response ever contains `passwordHash`, a token other than the login token, or the text of a hidden comment. (FR-05, FR-44) |
 | Not yours = not found | A requester asking for, editing or commenting on another requester's ticket gets the same **404** as an unknown id, so the ticket's existence is not revealed. (FR-12) |
-| Order of checks | 401 (token) → 403 (preset password) → 400 (body / params shape) → 404 (exists and visible to you) → 403 (role may do this) → 400 (business rule, e.g. ticket not OPEN). A route that only staff or only an admin may call checks the role **before** looking anything up, as the roles guard will in M3: it answers 403 even for an unknown id. |
+| Order of checks | 401 (token) → 403 (preset password) → 400 (body / params shape) → 404 (exists and visible to you) → 403 (role may do this) → 400 (business rule, e.g. ticket not OPEN). A route that only staff or only an admin may call has `@Roles(...)`: the roles guard runs before validation and before any lookup, so a wrong role gets 403 even with a bad body or an unknown id. |
 
 ### Error format (all endpoints)
 
@@ -197,7 +197,7 @@ interface ActivityLogEntry {
 
 ## Endpoints
 
-"Who can call" uses: **public** (no login),  **any** (any logged-in user), **owner** (the ticket's requester), **staff** (AGENT or ADMIN), **admin** (ADMIN only). Every protected row can also return 401, and 403 for the preset password block; those are not repeated in the Errors column. Login and roles are built in week 8 (M3); the roles are decided here so the routes do not change later.
+"Who can call" uses: **public** (no login),  **any** (any logged-in user), **owner** (the ticket's requester), **staff** (AGENT or ADMIN), **admin** (ADMIN only). Every protected row can also return 401, and 403 for the preset password block; those are not repeated in the Errors column. Two global guards in `api/src/auth` enforce this on every route: `JwtAuthGuard` (token, preset password block) and `RolesGuard` (`@Roles` on staff and admin routes).
 
 ### Auth
 
