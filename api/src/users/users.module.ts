@@ -5,6 +5,6 @@ import { UsersService } from './users.service.js';
 @Module({
   controllers: [UsersController],
   providers: [UsersService],
-  exports: [UsersService], // the auth module (M3) will look users up through it
+  exports: [UsersService],
 })
 export class UsersModule {}

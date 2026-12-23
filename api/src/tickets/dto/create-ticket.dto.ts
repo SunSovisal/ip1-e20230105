@@ -13,7 +13,6 @@ import {
 import { trim, trimOrNull } from '../../common/transforms.js';
 import { TICKET_PRIORITIES, type TicketPriority } from '../../common/enums.js';
 
-// POST /tickets body
 export class CreateTicketDto {
   @Transform(trim)
   @IsString()

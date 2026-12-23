@@ -68,7 +68,6 @@ const canEdit = computed(
     canEditTicket(ownerOf(ticket.value), currentUser.value),
 )
 
-// staff actions bar
 const assignees = listAssignees()
 const workAssignee = ref<number | null>(null)
 const workStatus = ref<TicketStatus>('OPEN')

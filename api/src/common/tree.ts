@@ -26,7 +26,6 @@ export const treeSelect = {
   active: true,
 } as const;
 
-// POST /categories and POST /tags
 export class CreateNodeDto {
   @Transform(trim)
   @IsString()
@@ -40,7 +39,7 @@ export class CreateNodeDto {
   parentId?: number | null;
 }
 
-// PATCH /categories/:id and PATCH /tags/:id: rename, deactivate or both. No parentId:
+// Rename, deactivate or both. No parentId:
 // forbidNonWhitelisted answers 400 "property parentId should not exist".
 export class UpdateNodeDto {
   @IsOptional()

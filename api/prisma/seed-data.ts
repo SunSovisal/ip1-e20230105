@@ -1,6 +1,5 @@
 // The seed rows, copied from frontend/src/mock. Seeded accounts are <studentId>@gmail.com,
-// and their first password is the student id. Replace the placeholder ids e20230001,
-// e20230002 and e20230003 with real ones, and list them in the README.
+// and their first password is the student id.
 
 export const users = [
   {

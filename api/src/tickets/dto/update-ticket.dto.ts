@@ -3,7 +3,7 @@ import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import { TICKET_STATUSES, type TicketStatus } from '../../common/enums.js';
 import { CreateTicketDto } from './create-ticket.dto.js';
 
-// PATCH /tickets/:id body: every field optional. Content fields come from the create DTO;
+// Every field optional. Content fields come from the create DTO;
 // status and assigneeId are staff only
 export class UpdateTicketDto extends PartialType(
   OmitType(CreateTicketDto, ['priority'] as const),

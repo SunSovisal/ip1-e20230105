@@ -2,7 +2,6 @@ import type { Account } from '@/types/user'
 
 // Seeded accounts (SPEC FR-25, FR-50): the email is <studentId>@gmail.com and the first password
 // is that student id. mustChangePassword sends them to the change-password screen on first login.
-// Replace these ids with the real ones and list them in the README.
 export const users: Account[] = [
   {
     id: 1,
