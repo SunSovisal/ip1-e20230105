@@ -1,60 +1,98 @@
-import {
-  createTicket,
-  fetchTickets,
-  TicketError,
-  updateTicket,
-  updateTicketWork,
-  type NewTicketInput,
-  type TicketEditInput,
-  type TicketWorkInput,
-} from '@/services/ticket'
-import { useAuthStore } from '@/stores/auth'
-import type { TicketSummary } from '@/types/ticket'
+import { emptyTicketFilters, TICKET_PAGE_SIZE, type TicketFilterValue } from '@/lib/ticketList'
+import { ApiError } from '@/services/http'
+import { fetchTickets, TICKET_STATUSES, type TicketScope } from '@/services/ticket'
+import type { TicketStatus, TicketSummary } from '@/types/ticket'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+export interface BoardColumn {
+  status: TicketStatus
+  tickets: TicketSummary[]
+  total: number
+}
+
+interface ListState {
+  filters: TicketFilterValue
+  page: number
+}
+
+const newLists = (): Record<TicketScope, ListState> => ({
+  mine: { filters: emptyTicketFilters(), page: 1 },
+  all: { filters: emptyTicketFilters(), page: 1 },
+})
+
+const BOARD_COLUMN_SIZE = 50 // the most the API gives per page
+
 export const useTicketStore = defineStore('tickets', () => {
   const tickets = ref<TicketSummary[]>([])
+  const total = ref(0)
+  const pageCount = ref(1)
   const loading = ref(false)
   const error = ref('')
-  const auth = useAuthStore()
+  let latest = 0
 
-  function actor() {
-    if (!auth.currentUser) throw new TicketError('Sign in first.')
-    return auth.currentUser
+  const lists = ref(newLists())
+
+  const columns = ref<BoardColumn[]>([])
+  const boardError = ref('')
+
+  function clear() {
+    tickets.value = []
+    total.value = 0
+    pageCount.value = 1
+    columns.value = []
   }
 
-  // replace the ticket with the same id, or add it
-  function remember<T extends TicketSummary>(ticket: T): T {
-    const index = tickets.value.findIndex((item) => item.id === ticket.id)
-    if (index === -1) tickets.value.push(ticket)
-    else tickets.value[index] = ticket
-    return ticket
+  // the next user of this browser starts without them
+  function forgetLists() {
+    lists.value = newLists()
   }
 
-  async function loadTickets() {
+  async function loadTickets(scope: TicketScope, filters: TicketFilterValue, page: number) {
+    // answers can come back out of order, only the newest request counts
+    const request = ++latest
     loading.value = true
     error.value = ''
     try {
-      tickets.value = await fetchTickets(actor())
-    } catch {
-      error.value = 'Could not load tickets.'
+      const result = await fetchTickets(scope, filters, page, TICKET_PAGE_SIZE)
+      if (request !== latest) return
+      tickets.value = result.data
+      total.value = result.meta.total
+      pageCount.value = Math.max(1, result.meta.totalPages)
+    } catch (err) {
+      if (request !== latest) return
+      error.value = err instanceof ApiError ? err.message : 'Could not load tickets.'
     } finally {
-      loading.value = false
+      if (request === latest) loading.value = false
     }
   }
 
-  async function addTicket(input: NewTicketInput) {
-    return remember(await createTicket(input, actor()))
+  async function loadBoard() {
+    boardError.value = ''
+    try {
+      columns.value = await Promise.all(
+        TICKET_STATUSES.map(async (status) => {
+          const { data, meta } = await fetchTickets('all', { status }, 1, BOARD_COLUMN_SIZE)
+          return { status, tickets: data, total: meta.total }
+        }),
+      )
+    } catch (err) {
+      boardError.value = err instanceof ApiError ? err.message : 'Could not load the board.'
+    }
   }
 
-  async function editTicket(id: number, input: TicketEditInput) {
-    return remember(await updateTicket(id, input, actor()))
+  return {
+    tickets,
+    total,
+    pageCount,
+    loading,
+    error,
+    lists,
+    columns,
+    boardError,
+    clear,
+    forgetLists,
+    loadTickets,
+    loadBoard,
   }
-
-  async function setWork(id: number, input: TicketWorkInput) {
-    return remember(await updateTicketWork(id, input, actor()))
-  }
-
-  return { tickets, loading, error, loadTickets, addTicket, editTicket, setWork }
 })

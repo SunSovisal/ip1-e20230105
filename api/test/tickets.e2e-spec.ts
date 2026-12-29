@@ -1,20 +1,20 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { loadSeed } from '../prisma/load-seed.js';
-import { AppModule } from '../src/app.module.js';
-import { createValidationPipe } from '../src/common/validation.js';
-import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { App } from 'supertest/types.js';
+import {
+  ADMIN,
+  AGENT,
+  bearer,
+  createTestApp,
+  OTHER,
+  REQUESTER,
+  reseed,
+} from './helpers.js';
 
 // Each status code in docs/api-contract.md "Tickets", against the test database
 // (TEST_DATABASE_URL), which is emptied and seeded again before every test.
 // Seeded users:
 // 1 = requester (owns tickets 1 to 6), 2 = agent, 3 = admin, 4 = another requester (owns 7)
-const REQUESTER = { 'x-user-id': '1' };
-const AGENT = { 'x-user-id': '2' };
-const ADMIN = { 'x-user-id': '3' };
-const OTHER = { 'x-user-id': '4' };
 
 const goodTicket = {
   title: 'Mouse does not work',
@@ -30,27 +30,20 @@ describe('Tickets (e2e)', () => {
   const api = () => request(app.getHttpServer());
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    app.useGlobalPipes(createValidationPipe()); // same pipe as main.ts
-    await app.init();
+    app = await createTestApp();
   });
 
   // every test starts from the seed, whatever the test before it changed
-  beforeEach(async () => {
-    await loadSeed(app.get(PrismaService));
-  });
+  beforeEach(() => reseed(app));
 
   afterAll(async () => {
     await app.close();
   });
 
   describe('who is calling', () => {
-    it('401 without a caller', () => api().get('/tickets/mine').expect(401));
-    it('401 with an unknown caller', () =>
-      api().get('/tickets/mine').set({ 'x-user-id': '99' }).expect(401));
+    it('401 without a token', () => api().get('/tickets/mine').expect(401));
+    it('401 with a token for a user that does not exist', () =>
+      api().get('/tickets/mine').set(bearer(99)).expect(401));
   });
 
   describe('GET /tickets/mine and GET /tickets', () => {

@@ -34,7 +34,7 @@ Table User {
   id int [pk, increment]
   email varchar [unique, not null, note: 'stored lower-case; seeded accounts use studentId@gmail.com']
   name varchar [not null]
-  passwordHash varchar [not null, note: 'bcrypt; never returned by the API']
+  passwordHash varchar [not null, note: 'argon2; never returned by the API']
   role Role [not null, default: 'REQUESTER']
   mustChangePassword boolean [not null, default: false, note: 'true for seeded accounts until POST /auth/change-password']
   createdAt timestamp [not null, default: `now()`]

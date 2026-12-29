@@ -1,6 +1,9 @@
 import { presetPasswordFor, validateChangePassword } from '@/lib/authForm'
-import { changePassword, listUsers, login, resetPassword } from '@/services/auth'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { readSession } from '@/services/session'
+import { useAuthStore } from '@/stores/auth'
+import { createPinia, setActivePinia } from 'pinia'
+import { describe, expect, it } from 'vitest'
+import { fakeApi, person, signedInAs } from './fakeApi'
 
 const email = 'e20230001@gmail.com'
 const good = { newPassword: 'my-own-pass', confirmPassword: 'my-own-pass' }
@@ -26,46 +29,16 @@ describe('validateChangePassword', () => {
   })
 })
 
-describe('first sign in and admin reset', () => {
-  beforeEach(() => localStorage.clear())
-
-  it('changes the preset password once, then refuses a second change', async () => {
-    const user = await login(email, 'e20230001')
-    expect(user.mustChangePassword).toBe(true)
-    const changed = await changePassword(user.id, good)
-    expect(changed.mustChangePassword).toBe(false)
-    await expect(changePassword(user.id, good)).rejects.toThrow('Password already changed.')
-    await expect(login(email, 'e20230001')).rejects.toThrow('Wrong email or password.')
-    expect((await login(email, 'my-own-pass')).mustChangePassword).toBe(false)
-  })
-
-  it('gives an admin a one-time temporary password for a forgotten one', async () => {
-    const requester = await login(email, 'e20230001')
-    await changePassword(requester.id, good)
-    const admin = await login('e20230002@gmail.com', 'e20230002')
-    const agent = await login('e20230105@gmail.com', 'e20230105')
-
-    await expect(resetPassword(agent, requester.id)).rejects.toThrow('Only an admin')
-    await expect(resetPassword(admin, admin.id)).rejects.toThrow('your own password')
-
-    const reset = await resetPassword(admin, requester.id)
-    expect(reset.user.mustChangePassword).toBe(true)
-    expect(reset.temporaryPassword).toMatch(/^[a-zA-Z2-9]{10}$/)
-    expect(reset.temporaryPassword).not.toBe(
-      (await resetPassword(admin, requester.id)).temporaryPassword,
-    )
-    expect(listUsers().some((user) => 'password' in user)).toBe(false)
-  })
-
-  it('signs in with the temporary password once, then needs a different new one', async () => {
-    const admin = await login('e20230002@gmail.com', 'e20230002')
-    const { temporaryPassword } = await resetPassword(admin, 1)
-    await expect(login(email, 'my-own-pass')).rejects.toThrow('Wrong email or password.')
-
-    const user = await login(email, temporaryPassword)
-    expect(user.mustChangePassword).toBe(true)
-    const same = { newPassword: temporaryPassword, confirmPassword: temporaryPassword }
-    await expect(changePassword(user.id, same)).rejects.toThrow('different from the temporary')
-    expect((await changePassword(user.id, good)).mustChangePassword).toBe(false)
+describe('auth store changePassword', () => {
+  it('keeps the token and unblocks the user', async () => {
+    localStorage.clear()
+    signedInAs(person('REQUESTER', { mustChangePassword: true }))
+    setActivePinia(createPinia())
+    const calls = fakeApi({ 'POST /auth/change-password': { body: person('REQUESTER') } })
+    const auth = useAuthStore()
+    await auth.changePassword(good)
+    expect(calls[0]).toMatchObject({ token: 'token-1', body: good })
+    expect(auth.currentUser?.mustChangePassword).toBe(false)
+    expect(readSession()).toEqual({ token: 'token-1', user: person('REQUESTER') })
   })
 })

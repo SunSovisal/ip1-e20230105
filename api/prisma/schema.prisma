@@ -40,7 +40,7 @@ model User {
   id                 Int      @id @default(autoincrement())
   email              String   @unique // stored lower-case
   name               String
-  passwordHash       String // bcrypt; never returned by the API
+  passwordHash       String // argon2; never returned by the API
   role               Role     @default(REQUESTER)
   mustChangePassword Boolean  @default(false)
   createdAt          DateTime @default(now())

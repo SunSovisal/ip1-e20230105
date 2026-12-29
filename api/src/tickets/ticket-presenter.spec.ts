@@ -10,6 +10,7 @@ describe('TicketPresenter', () => {
     name: 'Sun Sovann',
     email: 'e20230001@gmail.com',
     role: 'REQUESTER',
+    mustChangePassword: false,
   };
   const agent = {
     id: 2,

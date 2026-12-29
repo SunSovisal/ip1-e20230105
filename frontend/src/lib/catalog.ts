@@ -20,25 +20,6 @@ export function catalogOptions(nodes: CatalogNode[]): CatalogOption[] {
   })
 }
 
-export function categoryIdForPath(path: string, nodes: CatalogNode[]): number | null {
-  const match = nodes.find((node) => catalogPath(node.id, nodes) === path)
-  return match?.id ?? null
-}
-
-export function categoryAndDescendantIds(categoryId: number, nodes: CatalogNode[]): Set<number> {
-  const ids = new Set<number>()
-  const queue = [categoryId]
-  while (queue.length > 0) {
-    const id = queue.pop()
-    if (id == null || ids.has(id)) continue
-    ids.add(id)
-    for (const node of nodes) {
-      if (node.parentId === id) queue.push(node.id)
-    }
-  }
-  return ids
-}
-
 export interface CatalogTreeRow {
   node: CatalogNode
   depth: number

@@ -1,11 +1,11 @@
 import { homeRouteName, isStaff } from '@/lib/permissions'
-import { readSession } from '@/services/auth'
+import { readSession } from '@/services/session'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', redirect: () => ({ name: homeRouteName(readSession()?.role) }) },
+    { path: '/', redirect: () => ({ name: homeRouteName(readSession()?.user.role) }) },
     {
       path: '/login',
       name: 'login',
@@ -52,9 +52,9 @@ const router = createRouter({
       meta: { staff: true },
     },
     {
-      path: '/staff',
-      name: 'staff',
-      component: () => import('@/views/StaffView.vue'),
+      path: '/users',
+      name: 'users',
+      component: () => import('@/views/UsersView.vue'),
       meta: { admin: true },
     },
     {
@@ -66,12 +66,16 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  const user = readSession()
+  const user = readSession()?.user
   if (to.meta.guest) {
     if (user) return { name: homeRouteName(user.role) }
     return true
   }
-  if (!user) return { name: 'login' }
+  if (!user) {
+    // '/' already redirected to a page here, but its role is only known after sign in
+    const asked = to.redirectedFrom ?? to
+    return { name: 'login', query: asked.path === '/' ? {} : { next: asked.fullPath } }
+  }
   // a seeded account with its preset password sees only the change-password screen (FR-50)
   if (user.mustChangePassword) {
     return to.name === 'change-password' ? true : { name: 'change-password' }

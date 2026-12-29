@@ -1,68 +1,224 @@
 # Every route from docs/api-contract.md, with the answer each one should give.
-# Run with the VS Code "REST Client" extension (or the JetBrains HTTP client):
-# start the API with `npm run start:dev`, then click "Send Request" above a request.
+# Run with the VS Code "REST Client" extension: start the API with `npm run start:dev`,
+# then click "Send Request" above a request.
 #
-# Until login exists (M3), X-User-Id says who is calling:
-#   1 = requester (owns tickets 1 to 6)   2 = agent   3 = admin   4 = another requester (owns 7)
-# The data is in PostgreSQL: `npm run db:seed` puts the seed back.
+# Who is calling: every request sends a token from POST /auth/login.
+# 1. After `npm run db:seed` the seeded accounts still have their preset password (the student
+#    id) and get 403 almost everywhere: send the three "First sign-in" groups once.
+# 2. Then send the three "Sign in" requests, and again whenever a token expires (JWT_EXPIRES_IN).
+#    The other requests read the tokens from them:
+#    requester = user 1 (owns tickets 1 to 6)   agent = user 2   admin = user 3
+#    (user 4 is another requester and owns ticket 7)
 
 @api = http://localhost:3000
 @json = application/json
+# the password the first sign-in gives the three seeded accounts (development only)
+@devPassword = helpdesk-dev-2026
 
-### 401: no caller
+@requester = Bearer {{requesterLogin.response.body.$.accessToken}}
+@agent = Bearer {{agentLogin.response.body.$.accessToken}}
+@admin = Bearer {{adminLogin.response.body.$.accessToken}}
+
+# ================================ Auth ================================
+
+### First sign-in (user 1, requester): after `npm run db:seed` the password is the student id
+# @name requesterFirst
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230001@gmail.com",
+  "password": "e20230001"
+}
+
+### 403: until it is changed, every other route answers "Change your password first."
+GET {{api}}/tickets/mine
+Authorization: Bearer {{requesterFirst.response.body.$.accessToken}}
+
+### 200: choose a new password (mustChangePassword becomes false)
+POST {{api}}/auth/change-password
+Authorization: Bearer {{requesterFirst.response.body.$.accessToken}}
+Content-Type: {{json}}
+
+{
+  "newPassword": "{{devPassword}}",
+  "confirmPassword": "{{devPassword}}"
+}
+
+### First sign-in (user 2, agent): after `npm run db:seed` the password is the student id
+# @name agentFirst
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230105@gmail.com",
+  "password": "e20230105"
+}
+
+### 200: choose a new password (mustChangePassword becomes false)
+POST {{api}}/auth/change-password
+Authorization: Bearer {{agentFirst.response.body.$.accessToken}}
+Content-Type: {{json}}
+
+{
+  "newPassword": "{{devPassword}}",
+  "confirmPassword": "{{devPassword}}"
+}
+
+### First sign-in (user 3, admin): after `npm run db:seed` the password is the student id
+# @name adminFirst
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230000@gmail.com",
+  "password": "e20230000"
+}
+
+### 200: choose a new password (mustChangePassword becomes false)
+POST {{api}}/auth/change-password
+Authorization: Bearer {{adminFirst.response.body.$.accessToken}}
+Content-Type: {{json}}
+
+{
+  "newPassword": "{{devPassword}}",
+  "confirmPassword": "{{devPassword}}"
+}
+
+### Sign in (user 1, requester): the requests below use this token
+# @name requesterLogin
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230001@gmail.com",
+  "password": "{{devPassword}}"
+}
+
+### Sign in (user 2, agent): the requests below use this token
+# @name agentLogin
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230105@gmail.com",
+  "password": "{{devPassword}}"
+}
+
+### Sign in (user 3, admin): the requests below use this token
+# @name adminLogin
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230000@gmail.com",
+  "password": "{{devPassword}}"
+}
+
+### 200: who am I (also answers while the password is still preset)
+GET {{api}}/auth/me
+Authorization: {{requester}}
+
+### 403: the password was already changed ("Password already changed.")
+POST {{api}}/auth/change-password
+Authorization: {{requester}}
+Content-Type: {{json}}
+
+{
+  "newPassword": "another-password",
+  "confirmPassword": "another-password"
+}
+
+### 401: wrong password, same message as an unknown email ("Wrong email or password.")
+POST {{api}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "e20230001@gmail.com",
+  "password": "not-my-password"
+}
+
+### 201: register a requester (no token: sign in next). Send it again: 409
+POST {{api}}/auth/register
+Content-Type: {{json}}
+
+{
+  "name": "Dara Sok",
+  "email": "e20239999@gmail.com",
+  "password": "a-long-password"
+}
+
+### 400: register cannot choose a role ("property role should not exist")
+POST {{api}}/auth/register
+Content-Type: {{json}}
+
+{
+  "name": "Dara Sok",
+  "email": "e20239998@gmail.com",
+  "password": "a-long-password",
+  "role": "ADMIN"
+}
+
+### 401: a token that is not valid ("Sign in first.")
+GET {{api}}/auth/me
+Authorization: Bearer not-a-real-token
+
+# ================================ Tickets ================================
+
+### 401: no token
 GET {{api}}/tickets/mine
 
 ### 200: my tickets, newest first, page format { data, meta }
 GET {{api}}/tickets/mine
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 200: filters and paging (title search, status, area, page size)
 GET {{api}}/tickets/mine?q=password&status=IN_PROGRESS&pageSize=5
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 200: a category filter includes the categories under it (1 = Hardware)
 GET {{api}}/tickets?categoryId=1
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 400: pageSize above 50
 GET {{api}}/tickets/mine?pageSize=51
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 400: an unknown query parameter
 GET {{api}}/tickets/mine?sort=title
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 403: a requester cannot list every ticket
 GET {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 200: staff can
 GET {{api}}/tickets
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 200: my ticket, with public comments only
 GET {{api}}/tickets/1
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 200: staff also see the internal note
 GET {{api}}/tickets/1
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 404: someone else's ticket, the same answer as an unknown id
 GET {{api}}/tickets/7
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 404: unknown id
 GET {{api}}/tickets/999
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 400: id is not a number (ParseIntPipe)
 GET {{api}}/tickets/abc
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 201: create (area is trimmed, the repeated tag is stored once)
 POST {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -76,7 +232,7 @@ Content-Type: {{json}}
 
 ### 400: field messages (title too short, description too short, bad priority, categoryId as a string)
 POST {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -88,7 +244,7 @@ Content-Type: {{json}}
 
 ### 400: a field the API does not know ("property role should not exist")
 POST {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -101,7 +257,7 @@ Content-Type: {{json}}
 
 ### 400: unknown category
 POST {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -113,7 +269,7 @@ Content-Type: {{json}}
 
 ### 400: inactive tag (21 = Old campus)
 POST {{api}}/tickets
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -126,7 +282,7 @@ Content-Type: {{json}}
 
 ### 200: the owner edits an OPEN ticket ("" clears the area)
 PATCH {{api}}/tickets/1
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -136,7 +292,7 @@ Content-Type: {{json}}
 
 ### 400: the owner edits a ticket that is not OPEN ("Only open tickets can be edited.")
 PATCH {{api}}/tickets/2
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -145,7 +301,7 @@ Content-Type: {{json}}
 
 ### 403: a requester sends status, even on their own ticket
 PATCH {{api}}/tickets/1
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -154,7 +310,7 @@ Content-Type: {{json}}
 
 ### 404: a requester edits someone else's ticket
 PATCH {{api}}/tickets/7
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -163,7 +319,7 @@ Content-Type: {{json}}
 
 ### 200: staff assign an OPEN ticket, which moves it to IN_PROGRESS
 PATCH {{api}}/tickets/4
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -172,7 +328,7 @@ Content-Type: {{json}}
 
 ### 400: the assignee must be an agent or admin
 PATCH {{api}}/tickets/1
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -181,7 +337,7 @@ Content-Type: {{json}}
 
 ### 400: invalid status
 PATCH {{api}}/tickets/1
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -190,7 +346,7 @@ Content-Type: {{json}}
 
 ### 200: staff reopen a CLOSED ticket
 PATCH {{api}}/tickets/5
-X-User-Id: 3
+Authorization: {{admin}}
 Content-Type: {{json}}
 
 {
@@ -199,22 +355,22 @@ Content-Type: {{json}}
 
 ### 403: an agent cannot delete
 DELETE {{api}}/tickets/1
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 204: an admin deletes (send it again: 404)
 DELETE {{api}}/tickets/1
-X-User-Id: 3
+Authorization: {{admin}}
 
 ### 404: unknown id
 DELETE {{api}}/tickets/999
-X-User-Id: 3
+Authorization: {{admin}}
 
 
 # ============================== Comments ==============================
 
 ### 201: the owner comments on an OPEN ticket (PUBLIC by default)
 POST {{api}}/tickets/4/comments
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -223,7 +379,7 @@ Content-Type: {{json}}
 
 ### 201: staff write an internal note (the requester never receives it)
 POST {{api}}/tickets/4/comments
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -233,7 +389,7 @@ Content-Type: {{json}}
 
 ### 403: a requester cannot write an internal note
 POST {{api}}/tickets/4/comments
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -243,7 +399,7 @@ Content-Type: {{json}}
 
 ### 400: an empty body
 POST {{api}}/tickets/4/comments
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -252,7 +408,7 @@ Content-Type: {{json}}
 
 ### 400: a requester on a CLOSED ticket ("This ticket is closed.")
 POST {{api}}/tickets/5/comments
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -261,7 +417,7 @@ Content-Type: {{json}}
 
 ### 404: someone else's ticket
 POST {{api}}/tickets/7/comments
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -270,7 +426,7 @@ Content-Type: {{json}}
 
 ### 403: the requester's comment 1 has an agent reply after it, so it is locked
 PATCH {{api}}/comments/1
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -279,7 +435,7 @@ Content-Type: {{json}}
 
 ### 403: a requester cannot touch an internal note
 PATCH {{api}}/comments/3
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -288,7 +444,7 @@ Content-Type: {{json}}
 
 ### 200: staff edit any comment (createdAt stays, editedAt and editedBy are set)
 PATCH {{api}}/comments/1
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -297,11 +453,11 @@ Content-Type: {{json}}
 
 ### 204: staff hide a comment (send it again: 409 already removed)
 DELETE {{api}}/comments/2
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 404: unknown comment
 DELETE {{api}}/comments/999
-X-User-Id: 2
+Authorization: {{agent}}
 
 
 # ========================= Categories and tags =========================
@@ -309,11 +465,11 @@ X-User-Id: 2
 
 ### 200: every node, for any signed-in user
 GET {{api}}/categories
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 201: staff add a node under Hardware (1)
 POST {{api}}/categories
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -323,7 +479,7 @@ Content-Type: {{json}}
 
 ### 409: the same name under the same parent, ignoring case (send the one above first)
 POST {{api}}/categories
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -333,7 +489,7 @@ Content-Type: {{json}}
 
 ### 400: unknown parent
 POST {{api}}/categories
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -343,7 +499,7 @@ Content-Type: {{json}}
 
 ### 403: a requester cannot change the trees
 POST {{api}}/categories
-X-User-Id: 1
+Authorization: {{requester}}
 Content-Type: {{json}}
 
 {
@@ -352,7 +508,7 @@ Content-Type: {{json}}
 
 ### 200: rename and deactivate (Laptop)
 PATCH {{api}}/categories/3
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -362,7 +518,7 @@ Content-Type: {{json}}
 
 ### 400: a node cannot be moved ("property parentId should not exist")
 PATCH {{api}}/categories/3
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -371,38 +527,38 @@ Content-Type: {{json}}
 
 ### 400: Hardware has children ("Category has 4 child categories.")
 DELETE {{api}}/categories/1
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 400: Desktop is used by a ticket ("Category is used by 1 ticket.")
 DELETE {{api}}/categories/2
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 204: an unused leaf (Laptop)
 DELETE {{api}}/categories/3
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 204: a tag without children leaves every ticket that had it (Year 1)
 DELETE {{api}}/tags/3
-X-User-Id: 2
+Authorization: {{agent}}
 
 
 # ================================ Users ================================
 
 ### 200: everyone, by name (staff only)
 GET {{api}}/users
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 200: the assignee picker
 GET {{api}}/users?role=AGENT&role=ADMIN
-X-User-Id: 2
+Authorization: {{agent}}
 
 ### 403: a requester cannot list users
 GET {{api}}/users
-X-User-Id: 1
+Authorization: {{requester}}
 
 ### 200: the admin makes requester 4 an agent
 PATCH {{api}}/users/4/role
-X-User-Id: 3
+Authorization: {{admin}}
 Content-Type: {{json}}
 
 {
@@ -411,7 +567,7 @@ Content-Type: {{json}}
 
 ### 400: the agent still has assigned tickets that are not closed
 PATCH {{api}}/users/2/role
-X-User-Id: 3
+Authorization: {{admin}}
 Content-Type: {{json}}
 
 {
@@ -420,7 +576,7 @@ Content-Type: {{json}}
 
 ### 400: ADMIN is not offered as a role
 PATCH {{api}}/users/4/role
-X-User-Id: 3
+Authorization: {{admin}}
 Content-Type: {{json}}
 
 {
@@ -429,7 +585,7 @@ Content-Type: {{json}}
 
 ### 403: only an admin changes roles
 PATCH {{api}}/users/4/role
-X-User-Id: 2
+Authorization: {{agent}}
 Content-Type: {{json}}
 
 {
@@ -438,8 +594,8 @@ Content-Type: {{json}}
 
 ### 200: a one-time temporary password for user 4
 POST {{api}}/users/4/reset-password
-X-User-Id: 3
+Authorization: {{admin}}
 
 ### 400: not your own account
 POST {{api}}/users/3/reset-password
-X-User-Id: 3
+Authorization: {{admin}}

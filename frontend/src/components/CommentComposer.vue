@@ -2,9 +2,15 @@
 import type { CommentVisibility } from '@/types/comment'
 import { ref } from 'vue'
 
-defineProps<{
+export interface CommentDraft {
+  body: string
+  visibility: CommentVisibility
+}
+
+const props = defineProps<{
   allowInternal: boolean
   busy?: boolean
+  initial?: CommentDraft | null
 }>()
 
 const emit = defineEmits<{
@@ -12,8 +18,8 @@ const emit = defineEmits<{
 }>()
 
 // unsent text and the Public / Internal choice live here
-const body = ref('')
-const visibility = ref<CommentVisibility>('PUBLIC')
+const body = ref(props.initial?.body ?? '')
+const visibility = ref<CommentVisibility>(props.initial?.visibility ?? 'PUBLIC')
 
 function send() {
   if (!body.value.trim()) return

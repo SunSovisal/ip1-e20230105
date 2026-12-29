@@ -1,12 +1,11 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import * as argon2 from 'argon2';
 import { randomInt } from 'node:crypto';
-import { type AuthUser, isStaff } from '../auth/auth-user.js';
+import type { AuthUser } from '../auth/auth-user.js';
 import type { Role } from '../common/enums.js';
 import { plural } from '../common/tree.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -36,11 +35,7 @@ const TEMP_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // GET /users: the Staff page and the assignee picker
-  findAll(query: ListUsersQuery, user: AuthUser): Promise<UserView[]> {
-    if (!isStaff(user)) {
-      throw new ForbiddenException('Only agents and admins can list users.');
-    }
+  findAll(query: ListUsersQuery): Promise<UserView[]> {
     return this.prisma.user.findMany({
       where: query.role ? { role: { in: query.role } } : undefined,
       select: userSelect,
@@ -48,7 +43,6 @@ export class UsersService {
     });
   }
 
-  // PATCH /users/:id/role: requester <-> agent, admin only
   async changeRole(
     id: number,
     dto: ChangeRoleDto,
@@ -80,7 +74,7 @@ export class UsersService {
     });
   }
 
-  // POST /users/:id/reset-password: a random temporary password, shown once, stored as a hash.
+  // A random temporary password, shown once, stored as a hash.
   // mustChangePassword sends the user to the change-password screen at the next sign in.
   async resetPassword(
     id: number,
@@ -94,7 +88,7 @@ export class UsersService {
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
-        passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        passwordHash: await argon2.hash(temporaryPassword),
         mustChangePassword: true,
       },
       select: userSelect,
@@ -102,15 +96,12 @@ export class UsersService {
     return { user: updated, temporaryPassword };
   }
 
-  // 403 for a non-admin, 404 for an unknown id, 400 for your own account
+  // 404 for an unknown id, 400 for your own account (the route already let only admins in)
   private async adminActsOnSomeoneElse(
     id: number,
     user: AuthUser,
     what: string,
   ) {
-    if (user.role !== 'ADMIN') {
-      throw new ForbiddenException('Only an admin can do this.');
-    }
     const target = await this.prisma.user.findUnique({
       where: { id },
       select: userSelect,

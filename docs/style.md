@@ -31,10 +31,9 @@ The wireframes in `docs/wireframes` give the layout: what is on each screen and 
 | `--color-paper` | `#f5f7fa` | Page background (cool grey), filter bar, row hover |
 | `--color-sheet` | `#ffffff` | Cards, panels, inputs |
 | `--color-soft` | `#eef1f6` | Button hover, subtle fills |
-| `--color-bar` | `#0f2140` | Top bar background (deep navy) |
-| `--color-bar-text` | `#c2cde0` | Top bar links and user text |
-| `--color-bar-accent` | `#8cb6f0` | Active nav underline and focus outline in the top bar |
-| `--color-bar-line` | `#3a4c6b` | Role tag border in the top bar |
+| `--color-bar` | `--color-primary` | Top bar background (ITC blue) |
+| `--color-bar-text` | `#d6e2f5` | Tabs, school name and role in the top bar |
+| `--color-bar-hover` | `--color-primary-hover` | Tab hover and the "Sign out" button in the top bar |
 | `--color-danger` | `#b42318` | Errors, delete actions |
 | `--color-danger-soft` | `#fdf0ee` | Error banner background |
 
@@ -126,11 +125,11 @@ Already in `theme.css`: `.field` (grid, gap 6px), `.label`, `.input` (padding 7p
 
 ### App shell (every signed-in screen)
 
-- Top bar, full width, dark (`--color-bar`), height 52px, 14px text in `--color-bar-text`.
-- Left: the ITC logo (32px, round, white behind it), then "Helpdesk" in white weight 650. It links to the home list.
-- Then the nav links. Requester: My tickets, New ticket. Agent and admin: Inbox, Categories and tags, Activity log. The active link is white with a 2px `--color-bar-accent` bottom border.
-- Right: user name, the role in a small outlined tag, then "Sign out" as an underlined text button.
-- Under 720px the nav moves to a second row and the name is hidden.
+- Top bar, ITC blue (`--color-bar`) across the full width, 68px high. Its content has the same max width and side padding as `.page`, so the logo sits above the page title.
+- Left: the ITC logo (44px, round, white behind it), then "Helpdesk" in white weight 650 with "Institut de Technologie du Cambodge" under it. It links to the home list. The school name is hidden under 860px.
+- Then the tabs, on the bottom edge of the bar like folder tabs. Requester: My tickets, New ticket. Agent: Inbox. Admin: Inbox, Users. Categories and tags, and Activity log, join them when those screens exist. The current tab has the `--color-paper` background of the page, `--color-primary` text and small flared corners, so it joins the page. An open ticket keeps its list's tab current.
+- Right: the user name with the role under it (no tag), then "Sign out" as a filled button in `--color-bar-hover`. A long name is cut with "…".
+- Under 720px the tabs move to a second row.
 - Below the bar, the view's `<main class="page">` on the `--color-paper` background.
 - One shell for all roles. Admin-only controls appear inside screens, not in a different layout.
 
@@ -206,8 +205,15 @@ Same order as the wireframes and `docs/components.md`.
 ### 8 and 9. Inbox (board and list)
 
 - Page header: "Inbox" and a view switch on the right: two joined buttons "Board" and "List", the active one `--color-primary-soft` with `--color-primary` text.
-- Board: four columns in a grid `repeat(4, minmax(0, 1fr))`, gap `--space-3`. Each column is a `--color-soft` area with `--radius` and padding `--space-2`. Column header: status badge on the left, count in `.muted` on the right. Cards are `TicketCard`, with the requester name added in `.muted`. A card being dragged gets `--shadow` and opacity 0.9; the column under it gets a dashed `--color-primary` border.
+- Board: four columns in a grid `repeat(4, minmax(0, 1fr))`, gap `--space-3`. Each column is a `--color-soft` area with a 1px `--color-line-strong` outline and `--radius`. All four have the same height and fill the window, and a card can be dropped anywhere inside the outline. Column header: a light tint of the status colour with a line under it, status badge on the left, count in `.muted` on the right. Cards are `TicketCard`, with the requester name added in `.muted`. A card being dragged gets `--shadow` and opacity 0.9; the column under it turns `--color-primary-soft` with a dashed `--color-primary` outline.
 - List: same filters, table, and pager as My tickets. The table adds a Requester column (name, then email in `.muted`).
+
+### Users (admin)
+
+- `.table` with three equal columns: Person (name in weight 600, "(you)" on your own row, email in `.muted` under it), Role, Password. Admins first, then agents, then requesters.
+- Role and Password show the current value, then the `.btn-small` that changes it, on a fixed grid so the buttons line up in every row. Your own row has no buttons, and an admin's role has none.
+- A temporary password shows once in a `.banner` above the table, in bold `.mono`.
+- Under 720px each person becomes a block: name, role line, password line.
 
 ### 10. Agent ticket
 

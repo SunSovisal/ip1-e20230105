@@ -1,132 +1,106 @@
-import {
-  canChangeComment,
-  canComment,
-  canEditTicket,
-  type OwnedTicket,
-  type ThreadComment,
-} from '@/lib/permissions'
-import {
-  addComment,
-  editComment,
-  fetchTicket,
-  fetchTickets,
-  hideComment,
-  updateTicket,
-  updateTicketWork,
-} from '@/services/ticket'
-import type { Comment } from '@/types/comment'
-import type { User } from '@/types/user'
-import { describe, expect, it } from 'vitest'
+import { canComment, canEditTicket, type OwnedTicket } from '@/lib/permissions'
+import { draftFromTicket } from '@/lib/ticketForm'
+import { fetchTicket, updateTicket } from '@/services/ticket'
+import TicketDetailView from '@/views/TicketDetailView.vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeApi, person, signedInAs, ticket } from './fakeApi'
 
-const user = (id: number, name: string, role: User['role']): User => ({
-  id,
-  name,
-  email: `${id}@x.test`,
-  role,
-  mustChangePassword: false,
-})
-const requester = user(1, 'Sun Sovann', 'REQUESTER')
-const stranger = user(99, 'Someone', 'REQUESTER')
-const agent = user(2, 'Sun Sovisal', 'AGENT')
+const requester = person('REQUESTER')
+const stranger = person('REQUESTER', { id: 99 })
+const agent = person('AGENT', { id: 2, name: 'Sun Sovisal' })
 
-const ticket = (status: OwnedTicket['status']): OwnedTicket => ({ status, requesterId: 1 })
+const owned = (status: OwnedTicket['status']): OwnedTicket => ({ status, requesterId: 1 })
 
-const note = (
-  id: number,
-  authorId: number,
-  role: User['role'],
-  visibility: ThreadComment['visibility'] = 'PUBLIC',
-): ThreadComment => ({ id, ticketId: 1, authorId, authorRole: role, visibility, hidden: false })
+const lists = { 'GET /categories': { body: [] }, 'GET /tags': { body: [] } }
 
-// the comments of ticket 1 as the given user receives them
-async function thread(id: number, who: User): Promise<Comment[]> {
-  return (await fetchTicket(id, who))?.comments ?? []
+async function openTicket() {
+  const view = mount(TicketDetailView, {
+    props: { id: '1' },
+    global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+  })
+  await flushPromises()
+  return view
 }
+
+beforeEach(() => localStorage.clear())
 
 describe('permission helpers', () => {
   it('lets the owner edit only an open ticket, and staff edit any', () => {
-    expect(canEditTicket(ticket('OPEN'), requester)).toBe(true)
-    expect(canEditTicket(ticket('IN_PROGRESS'), requester)).toBe(false)
-    expect(canEditTicket(ticket('OPEN'), stranger)).toBe(false)
-    expect(canEditTicket(ticket('CLOSED'), agent)).toBe(true)
+    expect(canEditTicket(owned('OPEN'), requester)).toBe(true)
+    expect(canEditTicket(owned('IN_PROGRESS'), requester)).toBe(false)
+    expect(canEditTicket(owned('OPEN'), stranger)).toBe(false)
+    expect(canEditTicket(owned('CLOSED'), agent)).toBe(true)
   })
 
   it('stops a requester commenting once the ticket is closed', () => {
-    expect(canComment(ticket('RESOLVED'), requester)).toBe(true)
-    expect(canComment(ticket('CLOSED'), requester)).toBe(false)
-    expect(canComment(ticket('CLOSED'), agent)).toBe(true)
-    expect(canComment(ticket('OPEN'), stranger)).toBe(false)
-  })
-
-  it('locks a requester comment once staff reply after it', () => {
-    const mine = note(1, 1, 'REQUESTER')
-    expect(canChangeComment(mine, ticket('OPEN'), [mine], requester)).toBe(true)
-    const reply = note(2, 2, 'AGENT')
-    expect(canChangeComment(mine, ticket('OPEN'), [mine, reply], requester)).toBe(false)
-    expect(canChangeComment(mine, ticket('IN_PROGRESS'), [mine], requester)).toBe(false)
-    expect(canChangeComment(reply, ticket('OPEN'), [mine, reply], requester)).toBe(false)
-    expect(canChangeComment(mine, ticket('CLOSED'), [mine, reply], agent)).toBe(true)
-  })
-
-  it('also locks it after an internal note, which the requester cannot see', () => {
-    const mine = note(1, 1, 'REQUESTER')
-    const internal = note(2, 2, 'AGENT', 'INTERNAL')
-    expect(canChangeComment(mine, ticket('OPEN'), [mine, internal], requester)).toBe(false)
+    expect(canComment(owned('RESOLVED'), requester)).toBe(true)
+    expect(canComment(owned('CLOSED'), requester)).toBe(false)
+    expect(canComment(owned('CLOSED'), agent)).toBe(true)
+    expect(canComment(owned('OPEN'), stranger)).toBe(false)
   })
 })
 
 describe('ticket service', () => {
-  it('shows a requester only their own tickets and hides others as not found', async () => {
-    expect((await fetchTickets(stranger)).length).toBe(0)
-    expect(await fetchTicket(1, stranger)).toBeNull()
-    expect((await fetchTickets(agent)).length).toBeGreaterThan(0)
+  it('reads 404 and a wrong id as no ticket, but not a server error', async () => {
+    fakeApi({ 'GET /tickets/1': { status: 404 }, 'GET /tickets/2': { status: 500 } })
+    expect(await fetchTicket(1)).toBeNull()
+    expect(await fetchTicket(Number('abc'))).toBeNull()
+    await expect(fetchTicket(2)).rejects.toThrow('Something went wrong')
   })
 
-  it('refuses a requester edit on a ticket that is not open', async () => {
-    const input = {
-      title: 'New title',
-      description: 'Long enough text',
-      categoryId: 7,
-      area: '',
-      tagIds: [],
-    }
-    await expect(updateTicket(2, input, requester)).rejects.toThrow(
-      'Only open tickets can be edited.',
-    )
-    const saved = await updateTicket(2, input, agent)
-    expect(saved.title).toBe('New title')
+  it('leaves priority out of an edit, the API refuses it', async () => {
+    const calls = fakeApi({ 'PATCH /tickets/1': { body: ticket() } })
+    await updateTicket(1, draftFromTicket(ticket()))
+    expect(Object.keys(calls[0]?.body as object).sort()).toEqual([
+      'area',
+      'categoryId',
+      'description',
+      'tagIds',
+      'title',
+    ])
+  })
+})
+
+describe('ticket page', () => {
+  it('sends only the assignee, so the API moves the ticket to in progress', async () => {
+    signedInAs(agent)
+    const calls = fakeApi({
+      ...lists,
+      'GET /users': { body: [agent] },
+      'GET /tickets/1': { body: ticket() },
+      'PATCH /tickets/1': { body: ticket({ assignee: agent, status: 'IN_PROGRESS' }) },
+    })
+    const view = await openTicket()
+    await view.find('#assignee').setValue(2)
+    await view.find('.work').trigger('submit')
+    await flushPromises()
+    expect(calls.find((call) => call.route === 'PATCH /tickets/1')?.body).toEqual({ assigneeId: 2 })
+    expect((view.find('#status').element as HTMLSelectElement).value).toBe('IN_PROGRESS')
   })
 
-  it('moves an open ticket to in progress when it is assigned', async () => {
-    const saved = await updateTicketWork(4, { assigneeId: 2, status: 'OPEN' }, agent)
-    expect(saved.status).toBe('IN_PROGRESS')
-    expect(saved.assignee?.name).toBe('Sun Sovisal')
-    await expect(
-      updateTicketWork(4, { assigneeId: null, status: 'CLOSED' }, requester),
-    ).rejects.toThrow('Only agents and admins can do this.')
+  it('shows a requester no staff controls and never asks for the user list', async () => {
+    signedInAs(requester)
+    const calls = fakeApi({ ...lists, 'GET /tickets/1': { body: ticket({ status: 'CLOSED' }) } })
+    const view = await openTicket()
+    expect(view.find('#assignee').exists()).toBe(false)
+    expect(view.text()).toContain('This ticket is closed.')
+    expect(calls.some((call) => call.route === 'GET /users')).toBe(false)
   })
 
-  it('refuses a requester comment on a closed ticket, but not a staff one', async () => {
-    await expect(addComment(5, 'still broken', 'PUBLIC', requester)).rejects.toThrow(
-      'This ticket is closed.',
-    )
-    expect((await addComment(5, 'closing note', 'PUBLIC', agent)).body).toBe('closing note')
-  })
-
-  it('never sends internal notes or hidden text to a requester', async () => {
-    const internal = await addComment(1, 'staff only', 'INTERNAL', agent)
-    await expect(addComment(1, 'sneaky', 'INTERNAL', requester)).rejects.toThrow(
-      'Only agents and admins can do this.',
-    )
-    expect((await thread(1, requester)).some((c) => c.id === internal.id)).toBe(false)
-    expect((await thread(1, agent)).some((c) => c.id === internal.id)).toBe(true)
-
-    const mine = await addComment(1, 'first try', 'PUBLIC', requester)
-    expect(mine.canEdit).toBe(true)
-    expect((await editComment(mine.id, 'second try', requester)).body).toBe('second try')
-    await hideComment(mine.id, requester)
-    const shown = (await thread(1, requester)).find((c) => c.id === mine.id)
-    expect(shown?.hidden).toBe(true)
-    expect(shown?.body).toBeNull()
+  it('keeps the comment text and shows the reason when the API refuses it', async () => {
+    signedInAs(requester)
+    fakeApi({
+      ...lists,
+      'GET /tickets/1': { body: ticket() },
+      'POST /tickets/1/comments': { status: 400, body: { message: 'This ticket is closed.' } },
+    })
+    const view = await openTicket()
+    await view.find('#new-comment').setValue('still broken')
+    await view.find('.composer').trigger('submit')
+    await flushPromises()
+    expect(view.text()).toContain('This ticket is closed.')
+    expect((view.find('#new-comment').element as HTMLTextAreaElement).value).toBe('still broken')
   })
 })

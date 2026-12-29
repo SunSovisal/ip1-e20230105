@@ -7,17 +7,14 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import { DevUserGuard } from '../auth/dev-user.guard.js';
 import { CommentsService } from './comments.service.js';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto.js';
 
 // Two route prefixes: a new comment belongs to a ticket, an existing one has its own id.
 @Controller()
-@UseGuards(DevUserGuard)
 export class CommentsController {
   constructor(private readonly comments: CommentsService) {}
 

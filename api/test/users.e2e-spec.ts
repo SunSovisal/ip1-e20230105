@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import * as argon2 from 'argon2';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -127,7 +127,7 @@ describe('Users (e2e)', () => {
         .user.findUniqueOrThrow({ where: { id: 4 } });
       expect(row.passwordHash).not.toContain(res.body.temporaryPassword);
       expect(
-        await bcrypt.compare(res.body.temporaryPassword, row.passwordHash),
+        await argon2.verify(row.passwordHash, res.body.temporaryPassword),
       ).toBe(true);
     });
 

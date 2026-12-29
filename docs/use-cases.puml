@@ -1,0 +1,87 @@
+@startuml 
+' Use case diagram for the helpdesk.
+' Render: plantuml -tsvg docs/use-cases.puml   (writes docs/use-cases.svg)
+
+title Helpdesk use cases
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor #DCE6FB
+  BorderColor #3B6FE0
+}
+skinparam rectangle {
+  BackgroundColor #F6F8FA
+  BorderColor #D0D7DE
+}
+
+actor Visitor
+actor Requester
+actor Agent
+actor Admin
+
+' Generalization: an agent can do everything a requester can,
+' and an admin everything an agent can. One dash keeps the
+' actors stacked in one column; Graphviz picks their order.
+Requester <|- Agent
+Agent <|- Admin
+
+rectangle Helpdesk {
+  usecase "Register" as Register
+  usecase "Sign in" as SignIn
+
+  usecase "Change preset password" as ChangePassword
+  usecase "Create ticket" as CreateTicket
+  usecase "Attach an error image" as AttachImage
+  usecase "List and filter my tickets" as ListMine
+  usecase "View my ticket" as ViewMine
+  usecase "Edit my open ticket" as EditMine
+  usecase "Comment on my ticket" as CommentMine
+  usecase "Edit or hide my comment" as EditMyComment
+
+  usecase "View the inbox" as Inbox
+  usecase "Assign a ticket" as Assign
+  usecase "Change status\n(close, reopen)" as ChangeStatus
+  usecase "Write an internal note" as InternalNote
+  usecase "Edit or hide any comment" as EditAnyComment
+  usecase "Manage categories and tags" as ManageCatalog
+  usecase "Read the activity log" as ActivityLog
+
+  usecase "Delete a ticket permanently" as DeleteTicket
+  usecase "Change a user's role" as ChangeRole
+  usecase "Reset a forgotten password" as ResetPassword
+}
+
+Visitor -- Register
+Visitor -- SignIn
+
+Requester -- ChangePassword
+Requester -- CreateTicket
+Requester -- ListMine
+Requester -- ViewMine
+Requester -- EditMine
+Requester -- CommentMine
+Requester -- EditMyComment
+
+Agent -- Inbox
+Agent -- Assign
+Agent -- ChangeStatus
+Agent -- InternalNote
+Agent -- EditAnyComment
+Agent -- ManageCatalog
+Agent -- ActivityLog
+
+Admin -- DeleteTicket
+Admin -- ChangeRole
+Admin -- ResetPassword
+
+' Attaching an image is an optional step of creating a ticket.
+CreateTicket <.. AttachImage : <<extend>>
+
+legend bottom right
+  A requester works only on their own tickets;
+  an agent and an admin on every ticket.
+  Someone else's ticket returns 404.
+endlegend
+
+@enduml

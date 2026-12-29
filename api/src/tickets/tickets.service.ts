@@ -31,7 +31,6 @@ export class TicketsService {
     private readonly presenter: TicketPresenter,
   ) {}
 
-  // GET /tickets/mine: only tickets the caller requested
   listMine(
     query: ListTicketsQuery,
     user: AuthUser,
@@ -39,16 +38,7 @@ export class TicketsService {
     return this.list(query, { requesterId: user.id });
   }
 
-  // GET /tickets: the inbox, staff only
-  listAll(
-    query: ListTicketsQuery,
-    user: AuthUser,
-  ): Promise<Page<TicketSummary>> {
-    if (!isStaff(user)) {
-      throw new ForbiddenException(
-        'Only agents and admins can list every ticket.',
-      );
-    }
+  listAll(query: ListTicketsQuery): Promise<Page<TicketSummary>> {
     return this.list(query, {});
   }
 
@@ -153,11 +143,8 @@ export class TicketsService {
     );
   }
 
-  // DELETE /tickets/:id: admin only. The database deletes its comments and tag links (Cascade).
-  // The role is checked first, like the roles guard will in M3: every non-admin gets 403.
+  // The database deletes its comments and tag links (Cascade).
   async remove(id: number, user: AuthUser): Promise<void> {
-    if (user.role !== 'ADMIN')
-      throw new ForbiddenException('Only an admin can delete a ticket.');
     await this.findVisible(id, user);
     await this.prisma.ticket.delete({ where: { id } });
   }
@@ -206,7 +193,7 @@ export class TicketsService {
       this.prisma.ticket.findMany({
         where,
         include: summaryInclude,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // newest first
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

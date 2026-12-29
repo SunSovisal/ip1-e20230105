@@ -4,78 +4,58 @@ import TicketCard from '@/components/TicketCard.vue'
 import TicketFilters from '@/components/TicketFilters.vue'
 import TicketPager from '@/components/TicketPager.vue'
 import TicketTable from '@/components/TicketTable.vue'
+import { useTicketPages } from '@/composables/useTicketPages'
 import { catalogOptions } from '@/lib/catalog'
-import {
-  emptyTicketFilters,
-  matchesTicketFilters,
-  pageCountFor,
-  pageOf,
-  TICKET_PAGE_SIZE,
-  type TicketFilterValue,
-} from '@/lib/ticketList'
-import { categoryNodes } from '@/mock/categories'
-import { tagNodes } from '@/mock/tags'
-import { TICKET_STATUSES, TicketError } from '@/services/ticket'
+import { ApiError } from '@/services/http'
+import { updateTicketWork } from '@/services/ticket'
+import { useCatalogStore } from '@/stores/catalog'
 import { useTicketStore } from '@/stores/tickets'
 import type { TicketStatus } from '@/types/ticket'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const store = useTicketStore()
-// staff get every ticket in the store
-const { tickets, loading, error } = storeToRefs(store)
+const { tickets, total, pageCount, loading, error, columns, boardError } = storeToRefs(store)
+const { filters, page, load, onFilters, onPage } = useTicketPages('all')
+const catalog = useCatalogStore()
 const router = useRouter()
 
-const view = ref<'list' | 'board'>('list')
-const filters = ref<TicketFilterValue>(emptyTicketFilters())
-const page = ref(1)
+// remembered in the browser, so it is the same after opening a ticket or a refresh
+const VIEW_KEY = 'helpdesk.inboxView'
+const view = ref<'list' | 'board'>(localStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'list')
 const moveError = ref('')
 
-const categories = catalogOptions(categoryNodes)
-const tags = catalogOptions(tagNodes)
+const categories = computed(() => catalogOptions(catalog.categories))
+const tags = computed(() => catalogOptions(catalog.tags))
 
-const areas = computed(() =>
-  [...new Set(tickets.value.map((ticket) => ticket.area).filter(Boolean) as string[])].sort(
-    (a, b) => a.localeCompare(b),
-  ),
-)
+const boardTotal = computed(() => columns.value.reduce((sum, column) => sum + column.total, 0))
 
-const filtered = computed(() =>
-  tickets.value.filter((ticket) => matchesTicketFilters(ticket, filters.value, categoryNodes)),
-)
-const pageCount = computed(() => pageCountFor(filtered.value.length, TICKET_PAGE_SIZE))
-const pageTickets = computed(() => pageOf(filtered.value, page.value, TICKET_PAGE_SIZE))
-
-function onFilters(value: TicketFilterValue) {
-  filters.value = value
-  page.value = 1
-}
-
-const columns = computed(() =>
-  TICKET_STATUSES.map((status) => ({
-    status,
-    tickets: tickets.value.filter((ticket) => ticket.status === status),
-  })),
-)
+// the other view may have changed tickets, so load again on every switch
+watch(view, (next) => {
+  localStorage.setItem(VIEW_KEY, next)
+  return next === 'board' ? store.loadBoard() : load()
+})
 
 // a drop is the same as picking that status on the ticket page
 async function onMove(id: number, status: TicketStatus) {
-  const ticket = tickets.value.find((item) => item.id === id)
-  if (!ticket) return
   moveError.value = ''
   try {
-    await store.setWork(id, { assigneeId: ticket.assignee?.id ?? null, status })
+    await updateTicketWork(id, { status })
   } catch (err) {
-    moveError.value = err instanceof TicketError ? err.message : 'Could not move the ticket.'
+    moveError.value = err instanceof ApiError ? err.message : 'Could not move the ticket.'
   }
+  await store.loadBoard()
 }
 
 function onOpen(id: number) {
   router.push({ name: 'ticket-detail', params: { id } })
 }
 
-onMounted(() => store.loadTickets())
+onMounted(() => {
+  catalog.load()
+  if (view.value === 'board') store.loadBoard()
+})
 </script>
 
 <template>
@@ -83,14 +63,14 @@ onMounted(() => store.loadTickets())
     <div class="page-head">
       <div>
         <h1 class="page-title">Inbox</h1>
-        <p v-if="!loading && !error" class="muted">
-          <template v-if="view === 'list'">
-            {{ filtered.length }} {{ filtered.length === 1 ? 'ticket' : 'tickets' }}
-            <template v-if="filtered.length !== tickets.length">of {{ tickets.length }}</template>
+        <p v-if="view === 'board'" class="muted">
+          <template v-if="columns.length">
+            {{ boardTotal }} {{ boardTotal === 1 ? 'ticket' : 'tickets' }} · drag a card to change
+            its status
           </template>
-          <template v-else>
-            {{ tickets.length }} tickets · drag a card to change its status
-          </template>
+        </p>
+        <p v-else-if="!loading && !error" class="muted">
+          {{ total }} {{ total === 1 ? 'ticket' : 'tickets' }}
         </p>
       </div>
       <div class="switch" role="group" aria-label="Inbox view">
@@ -101,26 +81,24 @@ onMounted(() => store.loadTickets())
       </div>
     </div>
 
-    <p v-if="error" class="banner banner-error">{{ error }}</p>
-    <div v-else-if="loading" class="surface empty">Loading tickets…</div>
-
-    <template v-else-if="view === 'list'">
+    <template v-if="view === 'list'">
+      <p v-if="error || catalog.error" class="banner banner-error">{{ error || catalog.error }}</p>
       <div class="surface">
         <TicketFilters
           :value="filters"
           :categories="categories"
           :tags="tags"
-          :areas="areas"
           @update:value="onFilters"
         />
-        <div v-if="filtered.length === 0" class="empty">No tickets match these filters.</div>
+        <div v-if="loading && tickets.length === 0" class="empty">Loading tickets…</div>
+        <div v-else-if="tickets.length === 0" class="empty">No tickets match these filters.</div>
         <template v-else>
           <div class="table-wrap">
-            <TicketTable :tickets="pageTickets" variant="inbox" @open="onOpen" />
+            <TicketTable :tickets="tickets" variant="inbox" @open="onOpen" />
           </div>
           <div class="cards">
             <TicketCard
-              v-for="ticket in pageTickets"
+              v-for="ticket in tickets"
               :key="ticket.id"
               :ticket="ticket"
               show-requester
@@ -129,17 +107,21 @@ onMounted(() => store.loadTickets())
           </div>
         </template>
       </div>
-      <TicketPager :page="page" :page-count="pageCount" @change="page = $event" />
+      <TicketPager :page="page" :page-count="pageCount" @change="onPage" />
     </template>
 
     <template v-else>
-      <p v-if="moveError" class="banner banner-error">{{ moveError }}</p>
-      <div class="board">
+      <p v-if="moveError || boardError" class="banner banner-error">
+        {{ moveError || boardError }}
+      </p>
+      <div v-if="columns.length === 0 && !boardError" class="surface empty">Loading tickets…</div>
+      <div v-else class="board">
         <KanbanColumn
           v-for="column in columns"
           :key="column.status"
           :status="column.status"
           :tickets="column.tickets"
+          :total="column.total"
           @open="onOpen"
           @move="onMove"
         />
@@ -205,11 +187,13 @@ onMounted(() => store.loadTickets())
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  /* fills the window under the page head, so an almost empty column is still easy to drop on */
+  min-height: calc(100vh - 220px);
 }
 
 @media (max-width: 900px) {
   .board {
+    min-height: 0;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

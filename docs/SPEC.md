@@ -6,6 +6,7 @@
 | Stack | Vue 3, TypeScript, NestJS, PostgreSQL, Prisma |
 | Wireframes | docs/wireframes |
 | Components | docs/components.md |
+| Use cases | docs/use-cases.svg |
 
 This document says what the helpdesk must do, so the design, the code, and the tests follow the same rules.
 
@@ -22,6 +23,8 @@ A visitor who registers becomes a requester. Agent and admin accounts come from 
 | Requester | Register and log in, create tickets with an optional error image, view and edit their own open tickets, choose an active category and tags, set an optional area, and post, edit, or hide their own public comments while the ticket is still open and unanswered |
 | Agent | Everything a requester can do, on any ticket, plus the inbox, assign, close, and reopen, public replies and internal notes, edit or hide any comment, add, rename, deactivate, and delete category and tag nodes, and read the activity log |
 | Admin | Everything an agent can do, plus permanently delete a ticket, reset another user's forgotten password to a temporary one, and turn a requester into an agent or back |
+
+![Use case diagram: visitor, requester, agent and admin](use-cases.svg)
 
 Every ticket has one category from a category tree and any number of tags from a separate tag tree. Area is optional. It names the place, for example J609 or Lab B / Room 204. A category or tag can be renamed or marked inactive. An inactive node stays on old tickets and is hidden when someone opens a new ticket. Every change is written to an activity log that agents and admins can read. At least one account per role is seeded.
 

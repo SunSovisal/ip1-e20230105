@@ -37,30 +37,3 @@ export function canComment(ticket: OwnedTicket, user: Actor): boolean {
   if (!canSeeTicket(ticket, user)) return false
   return isStaff(user.role) || ticket.status !== 'CLOSED'
 }
-
-export interface ThreadComment {
-  id: number
-  ticketId: number
-  authorId: number
-  authorRole: Role
-  visibility: 'PUBLIC' | 'INTERNAL'
-  hidden: boolean
-}
-
-// The rule behind Comment.canEdit (FR-43, FR-44). Staff: yes. Author of a PUBLIC comment:
-// only while the ticket is OPEN and no agent or admin comment, public or internal, came after it.
-export function canChangeComment(
-  comment: ThreadComment,
-  ticket: OwnedTicket,
-  thread: ThreadComment[],
-  user: Actor,
-): boolean {
-  if (comment.hidden) return false
-  if (isStaff(user.role)) return true
-  if (comment.visibility !== 'PUBLIC' || comment.authorId !== user.id) return false
-  if (ticket.status !== 'OPEN') return false
-  return !thread.some(
-    (other) =>
-      other.ticketId === comment.ticketId && other.id > comment.id && isStaff(other.authorRole),
-  )
-}

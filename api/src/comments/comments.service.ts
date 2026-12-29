@@ -28,7 +28,6 @@ export class CommentsService {
     private readonly presenter: TicketPresenter,
   ) {}
 
-  // POST /tickets/:id/comments
   async create(
     ticketId: number,
     dto: CreateCommentDto,
@@ -57,7 +56,7 @@ export class CommentsService {
     );
   }
 
-  // PATCH /comments/:id: createdAt stays, editedAt and editedBy are set
+  // createdAt stays, editedAt and editedBy are set
   async update(
     id: number,
     dto: UpdateCommentDto,
@@ -79,7 +78,7 @@ export class CommentsService {
     );
   }
 
-  // DELETE /comments/:id hides the comment: the row and its text stay (for the activity log),
+  // Hides the comment: the row and its text stay (for the activity log),
   // and the API never returns that text again
   async hide(id: number, user: AuthUser): Promise<void> {
     await this.findChangeable(id, user);
