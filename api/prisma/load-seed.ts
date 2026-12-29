@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import * as argon2 from 'argon2';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import * as seed from './seed-data.js';
 
@@ -10,7 +10,7 @@ export async function loadSeed(prisma: PrismaClient): Promise<void> {
   const users = await Promise.all(
     seed.users.map(async (user) => ({
       ...user,
-      passwordHash: await bcrypt.hash(user.email.split('@')[0]!, 10),
+      passwordHash: await argon2.hash(user.email.split('@')[0]!),
       mustChangePassword: true,
     })),
   );

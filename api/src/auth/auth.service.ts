@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import bcrypt from 'bcryptjs';
+import * as argon2 from 'argon2';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { userSelect, type UserView } from '../users/users.service.js';
@@ -41,7 +41,7 @@ export class AuthService {
         data: {
           name: dto.name,
           email: dto.email,
-          passwordHash: await bcrypt.hash(dto.password, 10),
+          passwordHash: await argon2.hash(dto.password),
           role: 'REQUESTER',
           mustChangePassword: false,
         },
@@ -66,7 +66,7 @@ export class AuthService {
       where: { email: dto.email },
       select: { ...userSelect, passwordHash: true },
     });
-    if (!found || !(await bcrypt.compare(dto.password, found.passwordHash))) {
+    if (!found || !(await argon2.verify(found.passwordHash, dto.password))) {
       throw new UnauthorizedException(WRONG_LOGIN);
     }
 
@@ -103,7 +103,7 @@ export class AuthService {
       where: { id: user.id },
       select: { passwordHash: true },
     });
-    if (await bcrypt.compare(dto.newPassword, passwordHash)) {
+    if (await argon2.verify(passwordHash, dto.newPassword)) {
       throw new BadRequestException(
         'Choose a password other than your current one.',
       );
@@ -112,7 +112,7 @@ export class AuthService {
     return this.prisma.user.update({
       where: { id: user.id },
       data: {
-        passwordHash: await bcrypt.hash(dto.newPassword, 10),
+        passwordHash: await argon2.hash(dto.newPassword),
         mustChangePassword: false,
       },
       select: userSelect,

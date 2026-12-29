@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import * as argon2 from 'argon2';
 import { randomInt } from 'node:crypto';
 import type { AuthUser } from '../auth/auth-user.js';
 import type { Role } from '../common/enums.js';
@@ -88,7 +88,7 @@ export class UsersService {
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
-        passwordHash: await bcrypt.hash(temporaryPassword, 10),
+        passwordHash: await argon2.hash(temporaryPassword),
         mustChangePassword: true,
       },
       select: userSelect,

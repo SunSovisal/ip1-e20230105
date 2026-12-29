@@ -104,8 +104,13 @@ describe('Auth (e2e)', () => {
         .post('/auth/login')
         .send({ ...SEEDED, email: 'nobody@gmail.com' })
         .expect(401);
+      const short = await api()
+        .post('/auth/login')
+        .send({ ...SEEDED, password: 'nope' })
+        .expect(401);
       expect(wrong.body.message).toBe('Wrong email or password.');
       expect(unknown.body.message).toBe(wrong.body.message);
+      expect(short.body.message).toBe(wrong.body.message);
     });
 
     it('400 without a password', () =>

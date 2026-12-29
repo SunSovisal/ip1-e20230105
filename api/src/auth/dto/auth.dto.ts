@@ -17,7 +17,7 @@ export class RegisterDto {
   @IsEmail()
   email: string;
 
-  // 72 is the most bcrypt reads (decision 7)
+  // argon2 has no limit of its own: 72 keeps a huge password from slowing the hashing (decision 7)
   @IsString()
   @Length(8, 72)
   password: string;
@@ -28,8 +28,9 @@ export class LoginDto {
   @IsEmail()
   email: string;
 
+  // no minimum: a short password is simply a wrong one (401)
   @IsString()
-  @Length(8, 72)
+  @Length(1, 72)
   password: string;
 }
 
