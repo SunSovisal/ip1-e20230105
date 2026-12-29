@@ -1,32 +1,36 @@
 <script setup lang="ts">
-import CommentComposer from '@/components/CommentComposer.vue'
+import CommentComposer, { type CommentDraft } from '@/components/CommentComposer.vue'
 import CommentItem from '@/components/CommentItem.vue'
 import { catalogPath } from '@/lib/catalog'
 import { priorityLabel, statusLabel } from '@/lib/labels'
 import { canComment, canEditTicket, isStaff, ownerOf } from '@/lib/permissions'
-import { tagNodes } from '@/mock/tags'
+import { ApiError } from '@/services/http'
 import {
   addComment,
   editComment,
   fetchTicket,
   hideComment,
-  listAssignees,
   TICKET_STATUSES,
-  TicketError,
+  updateTicketWork,
+  type TicketWorkInput,
 } from '@/services/ticket'
+import { fetchUsers } from '@/services/users'
 import { useAuthStore } from '@/stores/auth'
-import { useTicketStore } from '@/stores/tickets'
+import { useCatalogStore } from '@/stores/catalog'
+import { useDraftStore } from '@/stores/drafts'
 import type { Comment, CommentVisibility } from '@/types/comment'
 import type { TicketDetail, TicketStatus } from '@/types/ticket'
+import type { User } from '@/types/user'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const props = defineProps<{
   id: string
 }>()
 
 const { currentUser } = storeToRefs(useAuthStore())
-const ticketStore = useTicketStore()
+const catalog = useCatalogStore()
+const drafts = useDraftStore()
 
 const ticket = ref<TicketDetail | null>(null)
 const comments = ref<Comment[]>([])
@@ -36,16 +40,14 @@ const error = ref('')
 const staff = computed(() => isStaff(currentUser.value?.role))
 
 async function load() {
-  const user = currentUser.value
-  if (!user) return
   loading.value = true
   error.value = ''
   try {
-    const id = Number(props.id)
-    show(await fetchTicket(id, user))
+    show(await fetchTicket(Number(props.id)))
     resetWork()
-  } catch {
-    error.value = 'Could not load this ticket.'
+    keptComment.value = drafts.take<CommentDraft>(currentUser.value?.id, commentKey.value)
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Could not load this ticket.'
   } finally {
     loading.value = false
   }
@@ -58,7 +60,7 @@ function show(detail: TicketDetail | null) {
 }
 
 const tagLabels = computed(() =>
-  (ticket.value?.tags ?? []).map((tag) => catalogPath(tag.id, tagNodes)).filter(Boolean),
+  (ticket.value?.tags ?? []).map((tag) => catalogPath(tag.id, catalog.tags)).filter(Boolean),
 )
 
 const canEdit = computed(
@@ -68,7 +70,7 @@ const canEdit = computed(
     canEditTicket(ownerOf(ticket.value), currentUser.value),
 )
 
-const assignees = listAssignees()
+const assignees = ref<User[]>([])
 const workAssignee = ref<number | null>(null)
 const workStatus = ref<TicketStatus>('OPEN')
 const workSaving = ref(false)
@@ -87,22 +89,30 @@ const workChanged = computed(
       workStatus.value !== ticket.value.status),
 )
 
+async function loadAssignees() {
+  try {
+    assignees.value = await fetchUsers(['AGENT', 'ADMIN'])
+  } catch (err) {
+    workError.value = err instanceof ApiError ? err.message : 'Could not load the assignees.'
+  }
+}
+
 async function saveWork() {
   if (!ticket.value) return
+  const input: TicketWorkInput = {}
+  if (workAssignee.value !== (ticket.value.assignee?.id ?? null)) {
+    input.assigneeId = workAssignee.value
+  }
+  if (workStatus.value !== ticket.value.status) input.status = workStatus.value
   workSaving.value = true
   workMessage.value = ''
   workError.value = ''
   try {
-    show(
-      await ticketStore.setWork(ticket.value.id, {
-        assigneeId: workAssignee.value,
-        status: workStatus.value,
-      }),
-    )
+    show(await updateTicketWork(ticket.value.id, input))
     resetWork()
     workMessage.value = 'Saved.'
   } catch (err) {
-    workError.value = err instanceof TicketError ? err.message : 'Could not save.'
+    workError.value = err instanceof ApiError ? err.message : 'Could not save.'
   } finally {
     workSaving.value = false
   }
@@ -115,11 +125,12 @@ const canPost = computed(
 )
 const commentBusy = ref(false)
 const commentError = ref('')
+const commentKey = computed(() => `comment-${props.id}`)
+const keptComment = ref<CommentDraft | null>(null)
 
 // a new comment can lock older ones (canEdit), so reload the thread after each change
 async function reloadComments() {
-  if (!ticket.value || !currentUser.value) return
-  show(await fetchTicket(ticket.value.id, currentUser.value))
+  if (ticket.value) show(await fetchTicket(ticket.value.id))
 }
 
 async function runComment(action: () => Promise<void>) {
@@ -128,16 +139,24 @@ async function runComment(action: () => Promise<void>) {
   try {
     await action()
   } catch (err) {
-    commentError.value = err instanceof TicketError ? err.message : 'Could not save the comment.'
+    commentError.value = err instanceof ApiError ? err.message : 'Could not save the comment.'
   } finally {
     commentBusy.value = false
   }
 }
 
 function onSubmit(body: string, visibility: CommentVisibility) {
+  const userId = currentUser.value?.id
   return runComment(async () => {
-    if (!ticket.value || !currentUser.value) return
-    await addComment(ticket.value.id, body, visibility, currentUser.value)
+    if (!ticket.value) return
+    try {
+      await addComment(ticket.value.id, body, visibility)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && userId) {
+        drafts.keep(userId, commentKey.value, { body, visibility })
+      }
+      throw err
+    }
     composer.value?.clear()
     await reloadComments()
   })
@@ -145,21 +164,23 @@ function onSubmit(body: string, visibility: CommentVisibility) {
 
 function onSave(id: number, body: string) {
   return runComment(async () => {
-    if (!currentUser.value) return
-    await editComment(id, body, currentUser.value)
+    await editComment(id, body)
     await reloadComments()
   })
 }
 
 function onHide(id: number) {
   return runComment(async () => {
-    if (!currentUser.value) return
-    await hideComment(id, currentUser.value)
+    await hideComment(id)
     await reloadComments()
   })
 }
 
 watch(() => props.id, load, { immediate: true })
+onMounted(() => {
+  catalog.load()
+  if (staff.value) loadAssignees()
+})
 </script>
 
 <template>
@@ -265,6 +286,7 @@ watch(() => props.id, load, { immediate: true })
           ref="composer"
           :allow-internal="staff"
           :busy="commentBusy"
+          :initial="keptComment"
           @submit="onSubmit"
         />
         <p v-else class="muted closed-note">

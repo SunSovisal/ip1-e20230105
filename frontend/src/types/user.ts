@@ -12,8 +12,3 @@ export interface UserRef {
 export interface User extends UserRef {
   mustChangePassword: boolean
 }
-
-// Mock database row only. The real API stores a bcrypt passwordHash and never returns it.
-export interface Account extends User {
-  password: string
-}

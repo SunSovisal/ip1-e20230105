@@ -1,34 +1,83 @@
-import { changeRole, login, register } from '@/services/auth'
+import UsersView from '@/views/UsersView.vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeApi, person, signedInAs, type Answer } from './fakeApi'
 
-describe('admin role change (FR-52)', () => {
+const admin = person('ADMIN', { id: 3, name: 'Admin' })
+const agent = person('AGENT', { id: 2, name: 'Sun Sovisal' })
+const requester = person('REQUESTER')
+
+async function openUsers(routes: Record<string, Answer>) {
+  signedInAs(admin)
+  const calls = fakeApi({ 'GET /users': { body: [admin, agent, requester] }, ...routes })
+  const view = mount(UsersView, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+  const click = async (name: string, label: string) => {
+    const row = view.findAll('tbody tr').find((item) => item.text().includes(name))
+    await row
+      ?.findAll('button')
+      .find((button) => button.text() === label)
+      ?.trigger('click')
+    await flushPromises()
+  }
+  return { view, calls, click }
+}
+
+describe('Users screen', () => {
   beforeEach(() => localStorage.clear())
 
-  it('turns a requester into an agent and back', async () => {
-    const admin = await login('e20230002@gmail.com', 'e20230002')
-    const dara = await register({
-      name: 'Dara Chan',
-      email: 'dara@gmail.com',
-      password: 'longenough',
+  it('makes a requester an agent', async () => {
+    const { view, calls, click } = await openUsers({
+      'PATCH /users/1/role': { body: { ...requester, role: 'AGENT' } },
     })
-    expect((await changeRole(admin, dara.id, 'AGENT')).role).toBe('AGENT')
-    expect((await changeRole(admin, dara.id, 'REQUESTER')).role).toBe('REQUESTER')
+    await click('Sun Sovann', 'Make agent')
+    expect(calls.find((call) => call.route === 'PATCH /users/1/role')?.body).toEqual({
+      role: 'AGENT',
+    })
+    expect(view.text()).toContain('Sun Sovann is now an agent.')
   })
 
-  it('refuses non-admins, your own role, admin targets and the ADMIN role', async () => {
-    const admin = await login('e20230002@gmail.com', 'e20230002')
-    const agent = await login('e20230105@gmail.com', 'e20230105')
-    await expect(changeRole(agent, 1, 'AGENT')).rejects.toThrow('Only an admin')
-    await expect(changeRole(admin, admin.id, 'AGENT')).rejects.toThrow('your own role')
-    await expect(changeRole(admin, 1, 'ADMIN')).rejects.toThrow('requester or agent')
-    await expect(changeRole({ ...admin, id: 99 }, admin.id, 'AGENT')).rejects.toThrow(
-      "admin's role",
-    )
+  it('shows why the API refused a role change', async () => {
+    const message = 'Sun Sovisal still has 3 assigned tickets that are not closed.'
+    const { view, click } = await openUsers({
+      'PATCH /users/2/role': { status: 400, body: { message } },
+    })
+    await click('Sun Sovisal', 'Make requester')
+    expect(view.find('.banner-error').text()).toBe(message)
   })
 
-  it('keeps an agent who still has open tickets assigned', async () => {
-    const admin = await login('e20230002@gmail.com', 'e20230002')
-    // the seeded agent (id 2) is assigned tickets 2, 3 and 6, none of them closed
-    await expect(changeRole(admin, 2, 'REQUESTER')).rejects.toThrow('still has 3 assigned tickets')
+  it('shows a temporary password after a reset', async () => {
+    const { view, click } = await openUsers({
+      'POST /users/1/reset-password': {
+        body: { user: requester, temporaryPassword: 'abcdeFGH23' },
+      },
+    })
+    await click('Sun Sovann', 'Reset password')
+    expect(view.text()).toContain('abcdeFGH23')
+  })
+
+  it('can reset again while the last temporary password is unused', async () => {
+    const waiting = { ...requester, mustChangePassword: true }
+    const { view, click } = await openUsers({
+      'GET /users': { body: [waiting, admin] },
+      'POST /users/1/reset-password': { body: { user: waiting, temporaryPassword: 'secondTry2' } },
+    })
+    await click('Sun Sovann', 'Reset password')
+    expect(view.text()).toContain('secondTry2')
+  })
+
+  it('lists admins first, then agents, then requesters', async () => {
+    const { view } = await openUsers({ 'GET /users': { body: [requester, agent, admin] } })
+    expect(view.findAll('.name').map((name) => name.text())).toEqual([
+      'Admin (you)',
+      'Sun Sovisal',
+      'Sun Sovann',
+    ])
+  })
+
+  it('offers no action on your own account', async () => {
+    const { view } = await openUsers({})
+    expect(view.findAll('tbody tr')[0]?.findAll('button')).toHaveLength(0)
   })
 })

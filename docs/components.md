@@ -155,7 +155,7 @@ CommentComposer has allowInternal false. The ticket holds title, status, priorit
 
 Goal: an agent or admin sees every ticket, as a board or as a list.
 
-The board and the list are one screen. InboxView keeps view, either board or list.
+The board and the list are one screen. InboxView keeps view, either board or list, and remembers it in the browser (`localStorage`).
 
 Board:
 

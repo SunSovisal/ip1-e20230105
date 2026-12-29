@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
+import { useSignOut } from '@/composables/useSignOut'
 import { validateChangePassword, type ChangePasswordErrors } from '@/lib/authForm'
 import { homeRouteName } from '@/lib/permissions'
-import { AuthError } from '@/services/auth'
+import { ApiError } from '@/services/http'
 import { useAuthStore } from '@/stores/auth'
 import { reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -10,6 +11,7 @@ import { useRouter } from 'vue-router'
 // Shown instead of the app while the account still has a preset or temporary password (FR-50)
 const auth = useAuthStore()
 const router = useRouter()
+const signOut = useSignOut()
 
 const draft = reactive({ newPassword: '', confirmPassword: '' })
 const fieldErrors = ref<ChangePasswordErrors>({})
@@ -36,15 +38,10 @@ async function onSubmit() {
     await auth.changePassword({ ...draft })
     await router.push({ name: homeRouteName(auth.currentUser?.role) })
   } catch (err) {
-    serverError.value = err instanceof AuthError ? err.message : 'Could not change the password.'
+    serverError.value = err instanceof ApiError ? err.message : 'Could not change the password.'
   } finally {
     submitting.value = false
   }
-}
-
-function signOut() {
-  auth.logout()
-  router.push({ name: 'login' })
 }
 </script>
 
@@ -99,7 +96,7 @@ function signOut() {
       </button>
     </form>
     <p class="auth-switch">
-      Not you? <button class="btn-link" type="button" @click="signOut">Sign out</button>
+      Not you? <button class="btn-link" type="button" @click="signOut()">Sign out</button>
     </p>
   </main>
 </template>

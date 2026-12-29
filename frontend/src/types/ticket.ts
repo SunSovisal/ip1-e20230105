@@ -34,3 +34,9 @@ export interface TicketDetail extends TicketSummary {
   image: TicketImage | null
   comments: Comment[] // oldest first; a requester never receives INTERNAL ones
 }
+
+// One page of a ticket list
+export interface TicketPage {
+  data: TicketSummary[]
+  meta: { page: number; pageSize: number; total: number; totalPages: number }
+}

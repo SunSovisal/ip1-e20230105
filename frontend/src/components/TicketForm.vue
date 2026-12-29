@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import CatalogPicker from '@/components/CatalogPicker.vue'
 import type { TicketDraft, TicketErrors } from '@/lib/ticketForm'
-import { categoryNodes } from '@/mock/categories'
-import { tagNodes } from '@/mock/tags'
+import type { CatalogNode } from '@/types/catalog'
 import type { TicketPriority } from '@/types/ticket'
 import { computed, ref } from 'vue'
 
@@ -11,6 +10,8 @@ const props = defineProps<{
   draft: TicketDraft
   errors: TicketErrors
   mode: 'create' | 'edit'
+  categories: CatalogNode[]
+  tags: CatalogNode[]
   imageName?: string
   submitting?: boolean
   serverError?: string
@@ -98,7 +99,7 @@ function onImage(event: Event) {
         <CatalogPicker
           id="category"
           v-model="categoryId"
-          :nodes="categoryNodes"
+          :nodes="categories"
           leaf-only
           :invalid="!!errors.categoryId"
           placeholder="Choose a category"
@@ -123,7 +124,7 @@ function onImage(event: Event) {
       <CatalogPicker
         id="tags"
         :model-value="draft.tagIds"
-        :nodes="tagNodes"
+        :nodes="tags"
         multiple
         placeholder="Add tag…"
         @update:model-value="set('tagIds', $event as number[])"

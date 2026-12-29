@@ -7,14 +7,21 @@ import {
   type TicketDraft,
   type TicketErrors,
 } from '@/lib/ticketForm'
-import { useTicketStore } from '@/stores/tickets'
-import { ref } from 'vue'
+import { ApiError } from '@/services/http'
+import { createTicket } from '@/services/ticket'
+import { useAuthStore } from '@/stores/auth'
+import { useCatalogStore } from '@/stores/catalog'
+import { useDraftStore } from '@/stores/drafts'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
-const store = useTicketStore()
+const catalog = useCatalogStore()
+const drafts = useDraftStore()
+const userId = useAuthStore().currentUser?.id
 
-const draft = ref<TicketDraft>(emptyTicketDraft())
+const DRAFT_KEY = 'ticket-new'
+const draft = ref<TicketDraft>(drafts.take<TicketDraft>(userId, DRAFT_KEY) ?? emptyTicketDraft())
 const errors = ref<TicketErrors>({})
 const imageName = ref('')
 const imageInvalid = ref(false)
@@ -42,14 +49,20 @@ async function onSubmit() {
   submitting.value = true
   serverError.value = ''
   try {
-    const ticket = await store.addTicket(cleanDraft(draft.value))
+    const ticket = await createTicket(cleanDraft(draft.value))
     router.push({ name: 'ticket-detail', params: { id: ticket.id } })
-  } catch {
-    serverError.value = 'Could not create the ticket. Try again.'
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401 && userId) {
+      drafts.keep(userId, DRAFT_KEY, draft.value)
+    }
+    serverError.value =
+      err instanceof ApiError ? err.message : 'Could not create the ticket. Try again.'
   } finally {
     submitting.value = false
   }
 }
+
+onMounted(() => catalog.load())
 </script>
 
 <template>
@@ -63,10 +76,12 @@ async function onSubmit() {
     <TicketForm
       v-model:draft="draft"
       mode="create"
+      :categories="catalog.categories"
+      :tags="catalog.tags"
       :errors="errors"
       :image-name="imageName"
       :submitting="submitting"
-      :server-error="serverError"
+      :server-error="serverError || catalog.error"
       @image="onImage"
       @submit="onSubmit"
       @cancel="router.push({ name: 'tickets' })"

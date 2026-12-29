@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
 import { validateLogin, type LoginErrors } from '@/lib/authForm'
-import { homeRouteName } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,6 +11,7 @@ const route = useRoute()
 
 // after register: say so and fill in the email
 const registered = route.query.registered === '1'
+const expired = route.query.expired === '1'
 
 const draft = reactive({
   email: typeof route.query.email === 'string' ? route.query.email : '',
@@ -38,7 +38,9 @@ async function onSubmit() {
   submitting.value = true
   try {
     await auth.login(draft.email, draft.password)
-    await router.push({ name: homeRouteName(auth.currentUser?.role) })
+    // '/' redirects to the home page of the role
+    const next = route.query.next
+    await router.push(typeof next === 'string' && next.startsWith('/') ? next : '/')
   } catch {
     // auth.error shows the banner
   } finally {
@@ -59,6 +61,7 @@ async function onSubmit() {
       </div>
       <p v-if="auth.error" class="banner banner-error">{{ auth.error }}</p>
       <p v-else-if="registered" class="banner">Account created. Sign in to continue.</p>
+      <p v-else-if="expired" class="banner">Your session ended. Sign in again to continue.</p>
       <div class="field">
         <label class="label" for="login-email">Email</label>
         <input

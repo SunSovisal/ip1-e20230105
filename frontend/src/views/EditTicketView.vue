@@ -9,12 +9,14 @@ import {
   type TicketDraft,
   type TicketErrors,
 } from '@/lib/ticketForm'
-import { fetchTicket, TicketError } from '@/services/ticket'
+import { ApiError } from '@/services/http'
+import { fetchTicket, updateTicket } from '@/services/ticket'
 import { useAuthStore } from '@/stores/auth'
-import { useTicketStore } from '@/stores/tickets'
+import { useCatalogStore } from '@/stores/catalog'
+import { useDraftStore } from '@/stores/drafts'
 import type { TicketDetail } from '@/types/ticket'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = defineProps<{
@@ -22,13 +24,15 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
-const store = useTicketStore()
+const catalog = useCatalogStore()
+const drafts = useDraftStore()
 const { currentUser } = storeToRefs(useAuthStore())
 
 const ticket = ref<TicketDetail | null>(null)
 const draft = ref<TicketDraft | null>(null)
 const errors = ref<TicketErrors>({})
 const loading = ref(true)
+const loadError = ref('')
 const submitting = ref(false)
 const serverError = ref('')
 
@@ -39,12 +43,23 @@ const allowed = computed(
     canEditTicket(ownerOf(ticket.value), currentUser.value),
 )
 
+const draftKey = computed(() => `ticket-edit-${props.id}`)
+
 async function load() {
   loading.value = true
-  ticket.value = currentUser.value ? await fetchTicket(Number(props.id), currentUser.value) : null
-  draft.value = ticket.value ? draftFromTicket(ticket.value) : null
+  loadError.value = ''
   errors.value = {}
-  loading.value = false
+  try {
+    ticket.value = await fetchTicket(Number(props.id))
+    draft.value = ticket.value
+      ? (drafts.take<TicketDraft>(currentUser.value?.id, draftKey.value) ??
+        draftFromTicket(ticket.value))
+      : null
+  } catch (err) {
+    loadError.value = err instanceof ApiError ? err.message : 'Could not load this ticket.'
+  } finally {
+    loading.value = false
+  }
 }
 
 function backToTicket() {
@@ -55,20 +70,25 @@ async function onSubmit() {
   if (!draft.value) return
   errors.value = validateTicketDraft(draft.value)
   if (Object.keys(errors.value).length > 0) return
+  const userId = currentUser.value?.id
   submitting.value = true
   serverError.value = ''
   try {
-    await store.editTicket(Number(props.id), cleanDraft(draft.value))
+    await updateTicket(Number(props.id), cleanDraft(draft.value))
     backToTicket()
   } catch (err) {
+    if (err instanceof ApiError && err.status === 401 && userId) {
+      drafts.keep(userId, draftKey.value, draft.value)
+    }
     serverError.value =
-      err instanceof TicketError ? err.message : 'Could not save the ticket. Try again.'
+      err instanceof ApiError ? err.message : 'Could not save the ticket. Try again.'
   } finally {
     submitting.value = false
   }
 }
 
 watch(() => props.id, load, { immediate: true })
+onMounted(() => catalog.load())
 </script>
 
 <template>
@@ -77,6 +97,7 @@ watch(() => props.id, load, { immediate: true })
       >← Back to ticket</RouterLink
     >
     <div v-if="loading" class="surface empty">Loading ticket…</div>
+    <p v-else-if="loadError" class="banner banner-error">{{ loadError }}</p>
     <p v-else-if="!ticket" class="banner banner-error">Ticket not found.</p>
     <template v-else>
       <div class="page-head">
@@ -95,9 +116,11 @@ watch(() => props.id, load, { immediate: true })
         v-else-if="draft"
         v-model:draft="draft"
         mode="edit"
+        :categories="catalog.categories"
+        :tags="catalog.tags"
         :errors="errors"
         :submitting="submitting"
-        :server-error="serverError"
+        :server-error="serverError || catalog.error"
         @submit="onSubmit"
         @cancel="backToTicket"
       />

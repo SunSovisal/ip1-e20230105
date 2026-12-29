@@ -13,10 +13,9 @@
   --color-sheet: #ffffff;
   --color-soft: #eef1f6;
 
-  --color-bar: #0f2140;
-  --color-bar-text: #c2cde0;
-  --color-bar-accent: #8cb6f0;
-  --color-bar-line: #3a4c6b;
+  --color-bar: var(--color-primary);
+  --color-bar-text: #d6e2f5;
+  --color-bar-hover: var(--color-primary-hover);
 
   --color-danger: #b42318;
   --color-danger-soft: #fdf0ee;

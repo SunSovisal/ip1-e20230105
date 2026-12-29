@@ -1,15 +1,37 @@
 <script setup lang="ts">
 import logo from '@/assets/logo.png'
 import { homeRouteName, isStaff } from '@/lib/permissions'
+import type { Role } from '@/types/user'
 import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 
 const props = defineProps<{
-  user: { name: string; role: 'REQUESTER' | 'AGENT' | 'ADMIN' }
+  user: { name: string; role: Role }
 }>()
 
 const emit = defineEmits<{
   signOut: []
 }>()
+
+const route = useRoute()
+
+const links = computed(() => {
+  if (!isStaff(props.user.role)) {
+    return [
+      { name: 'tickets', label: 'My tickets' },
+      { name: 'ticket-new', label: 'New ticket' },
+    ]
+  }
+  const inbox = { name: 'inbox', label: 'Inbox' }
+  return props.user.role === 'ADMIN' ? [inbox, { name: 'users', label: 'Users' }] : [inbox]
+})
+
+// an open ticket belongs to the list it came from
+const current = computed(() =>
+  route.name === 'ticket-detail' || route.name === 'ticket-edit'
+    ? homeRouteName(props.user.role)
+    : route.name,
+)
 
 const roleLabel = computed(() => {
   if (props.user.role === 'AGENT') return 'Agent'
@@ -20,25 +42,33 @@ const roleLabel = computed(() => {
 
 <template>
   <header class="topbar">
-    <RouterLink class="brand" :to="{ name: homeRouteName(user.role) }">
-      <img class="logo" :src="logo" alt="ITC" width="32" height="32" />
-      Helpdesk
-    </RouterLink>
-    <nav class="nav">
-      <template v-if="isStaff(user.role)">
-        <RouterLink :to="{ name: 'inbox' }">Inbox</RouterLink>
-      </template>
-      <template v-else>
-        <RouterLink :to="{ name: 'tickets' }">My tickets</RouterLink>
-        <RouterLink :to="{ name: 'ticket-new' }">New ticket</RouterLink>
-      </template>
-      <RouterLink v-if="user.role === 'ADMIN'" :to="{ name: 'staff' }">Staff</RouterLink>
-    </nav>
-    <div class="user">
-      <span class="who">
-        {{ user.name }} <span class="role">{{ roleLabel }}</span>
-      </span>
-      <button class="signout" type="button" @click="emit('signOut')">Sign out</button>
+    <div class="inner">
+      <RouterLink class="brand" :to="{ name: homeRouteName(user.role) }">
+        <img class="logo" :src="logo" alt="" width="44" height="44" />
+        <span>
+          <strong>Helpdesk</strong>
+          <span class="school">Institut de Technologie du Cambodge</span>
+        </span>
+      </RouterLink>
+      <nav class="tabs" aria-label="Main">
+        <RouterLink
+          v-for="link in links"
+          :key="link.name"
+          class="tab"
+          :class="{ current: link.name === current }"
+          :to="{ name: link.name }"
+        >
+          {{ link.label }}
+        </RouterLink>
+      </nav>
+      <div class="user">
+        <span class="who">
+          <strong>{{ user.name }}</strong>
+          <!-- the seeded admin is named Admin, once is enough -->
+          <span v-if="user.name !== roleLabel">{{ roleLabel }}</span>
+        </span>
+        <button class="signout" type="button" @click="emit('signOut')">Sign out</button>
+      </div>
     </div>
   </header>
   <slot />
@@ -46,108 +76,167 @@ const roleLabel = computed(() => {
 
 <style scoped>
 .topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  height: 52px;
-  padding: 0 var(--space-5);
   background: var(--color-bar);
   color: var(--color-bar-text);
   font-size: 14px;
 }
 
+/* same width and side padding as .page, so the logo sits above the page title */
+.inner {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-6);
+  max-width: var(--page-max);
+  min-height: 68px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-2);
-  color: #fff;
-  font-weight: 650;
+  gap: var(--space-3);
+  color: inherit;
   text-decoration: none;
 }
 
+.brand strong,
+.who strong {
+  display: block;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.brand strong {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.school {
+  font-size: 12.5px;
+}
+
 .logo {
-  width: 32px;
-  height: 32px;
+  flex: none;
   border-radius: 50%;
   background: #fff;
 }
 
-.nav {
+.tabs {
   display: flex;
-  gap: var(--space-5);
-  height: 100%;
+  align-items: flex-end;
+  gap: var(--space-1);
 }
 
-.nav a {
-  display: flex;
-  align-items: center;
+.tab {
+  position: relative;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius) var(--radius) 0 0;
   color: var(--color-bar-text);
+  font-size: 15px;
   text-decoration: none;
-  border-bottom: 2px solid transparent;
-  padding-top: 2px;
 }
 
-.nav a:hover {
+.tab:hover {
+  background: var(--color-bar-hover);
   color: #fff;
 }
 
-.nav a.router-link-exact-active {
-  color: #fff;
-  border-bottom-color: var(--color-bar-accent);
+/* the page's own colour, so the tab and the page read as one sheet */
+.tab.current {
+  background: var(--color-paper);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.tab.current::before,
+.tab.current::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--radius);
+  height: var(--radius);
+}
+
+.tab.current::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 0, transparent var(--radius), var(--color-paper) 0);
+}
+
+.tab.current::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 0, transparent var(--radius), var(--color-paper) 0);
 }
 
 .user {
-  margin-left: auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-4);
+  flex: 1;
+  min-width: 0;
 }
 
-.role {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border: 1px solid var(--color-bar-line);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
+.who {
+  min-width: 0;
+  font-size: 12.5px;
+  text-align: right;
+}
+
+.who strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .signout {
+  flex: none;
   border: 0;
-  background: none;
-  padding: 0;
-  color: var(--color-bar-text);
+  border-radius: var(--radius-sm);
+  padding: 7px 14px;
+  background: var(--color-bar-hover);
+  color: #fff;
+  white-space: nowrap;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .signout:hover {
-  color: #fff;
+  background: #fff;
+  color: var(--color-primary);
 }
 
 .brand:focus-visible,
-.nav a:focus-visible,
+.tab:focus-visible,
 .signout:focus-visible {
-  outline: 2px solid var(--color-bar-accent);
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
+.tab.current:focus-visible {
+  outline-color: var(--color-primary);
+  outline-offset: -4px;
+}
+
+@media (max-width: 860px) {
+  .school {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
-  .topbar {
+  .inner {
     flex-wrap: wrap;
-    height: auto;
-    gap: 0 var(--space-4);
+    gap: var(--space-2) var(--space-4);
+    min-height: 0;
     padding: var(--space-2) var(--space-4) 0;
   }
 
-  .nav {
+  .tabs {
     order: 3;
     width: 100%;
-    height: 40px;
-  }
-
-  .who {
-    display: none;
   }
 }
 </style>

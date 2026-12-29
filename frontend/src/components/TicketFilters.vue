@@ -23,7 +23,6 @@ const props = defineProps<{
   value: TicketFilterValue
   categories: CatalogOption[]
   tags: CatalogOption[]
-  areas: string[]
 }>()
 
 const emit = defineEmits<{
@@ -38,8 +37,8 @@ function onSearch(event: Event) {
   update({ query: (event.target as HTMLInputElement).value })
 }
 
-function onArea(next: string) {
-  update({ area: next })
+function onArea(event: Event) {
+  update({ area: (event.target as HTMLInputElement).value })
 }
 
 function onStatus(next: string) {
@@ -59,11 +58,6 @@ const categoryOptions = computed<FilterOption[]>(() => [
   ...props.categories.map((category) => ({ value: String(category.id), label: category.label })),
 ])
 
-const areaOptions = computed<FilterOption[]>(() => [
-  { value: '', label: 'Any' },
-  ...props.areas.map((area) => ({ value: area, label: area })),
-])
-
 const tagOptions = computed<FilterOption[]>(() => [
   { value: '', label: 'Any' },
   ...props.tags.map((tag) => ({ value: String(tag.id), label: tag.label })),
@@ -76,7 +70,7 @@ const hasActiveFilters = computed(() => {
     current.status !== '' ||
     current.priority !== '' ||
     current.categoryId != null ||
-    current.area !== '' ||
+    current.area.trim() !== '' ||
     current.tagId != null
   )
 })
@@ -134,11 +128,12 @@ function clear() {
       </div>
       <div class="field">
         <label class="label" for="ticket-area">Area</label>
-        <FilterSelect
+        <input
           id="ticket-area"
+          class="input"
+          placeholder="e.g. J609"
           :value="value.area"
-          :options="areaOptions"
-          @change="onArea"
+          @input="onArea"
         />
       </div>
       <div class="field">

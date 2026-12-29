@@ -1,6 +1,9 @@
 import { validateRegister } from '@/lib/authForm'
-import { register } from '@/services/auth'
+import { readSession } from '@/services/session'
+import { useAuthStore } from '@/stores/auth'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeApi, person } from './fakeApi'
 
 const good = { name: 'Dara Chan', email: 'dara@gmail.com', password: 'longenough' }
 
@@ -33,21 +36,26 @@ describe('validateRegister', () => {
   })
 })
 
-describe('register service', () => {
-  beforeEach(() => localStorage.clear())
-
-  it('refuses a bad body even if the form is skipped', async () => {
-    await expect(register({ ...good, email: 'not-an-email' })).rejects.toThrow(/valid email/)
-    await expect(register({ ...good, password: '123' })).rejects.toThrow(/at least 8/)
+describe('auth store register', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
   })
 
-  it('creates a requester, and refuses the same email twice', async () => {
-    const user = await register({ ...good, email: ' Dara@Gmail.com ' })
-    expect(user.role).toBe('REQUESTER')
-    expect(user.email).toBe('dara@gmail.com')
-    expect(user).not.toHaveProperty('password')
-    // register does not sign in: no session until POST /auth/login
-    expect(localStorage.getItem('helpdesk.session')).toBeNull()
-    await expect(register(good)).rejects.toThrow(/already exists/)
+  it('returns the new account without signing in', async () => {
+    const calls = fakeApi({ 'POST /auth/register': { status: 201, body: person('REQUESTER') } })
+    const auth = useAuthStore()
+    expect((await auth.register(good)).role).toBe('REQUESTER')
+    expect(calls[0]?.body).toEqual(good)
+    expect(auth.currentUser).toBeNull()
+    expect(readSession()).toBeNull()
+  })
+
+  it('shows the message of the API for a taken email', async () => {
+    const message = 'Email already registered.'
+    fakeApi({ 'POST /auth/register': { status: 409, body: { message } } })
+    const auth = useAuthStore()
+    await expect(auth.register(good)).rejects.toThrow(message)
+    expect(auth.error).toBe(message)
   })
 })

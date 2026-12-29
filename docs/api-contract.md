@@ -62,7 +62,7 @@ The fields each resource accepts and returns, with their rules. **Server** means
 | `id` | int | server | auto-increment |
 | `name` | string | yes (register) | trimmed, 2–60 characters |
 | `email` | string | yes (register, login) | valid email, unique, stored lower-case |
-| `password` | string | yes (register, login) | 8–72 characters. Input only: stored as a bcrypt `passwordHash`, never returned |
+| `password` | string | yes (register, login) | 8–72 characters. Input only: stored as an argon2 `passwordHash`, never returned |
 | `role` | `REQUESTER` \| `AGENT` \| `ADMIN` | server | register always creates `REQUESTER`; a `role` field in the body → 400 |
 | `mustChangePassword` | boolean | server | `true` for seeded accounts until `POST /auth/change-password` |
 | `createdAt` | ISO date string | server | |
@@ -212,7 +212,7 @@ Body rules:
 
 - `name`: string, 2–60 characters, trimmed.
 - `email`: valid email, stored lower-case. Login compares lower-case too.
-- `password` / `newPassword`: string, 8–72 characters (72 is bcrypt's limit).
+- `password` / `newPassword`: string, 8–72 characters (72 keeps a huge password from slowing the hashing). Login only refuses an empty or longer one: a short password is simply a wrong one (401).
 - `confirmPassword` must equal `newPassword`.
 - "The student id" is the part of the seeded email before `@` (`e20230105@gmail.com` → `e20230105`), compared case-insensitively.
 - Register always creates a `REQUESTER` with `mustChangePassword: false`. A `role` field in the body → 400. Register does not sign in: the client then calls `POST /auth/login` (decision 6).
@@ -325,11 +325,11 @@ Activity log: `CATEGORY_CREATE`, `CATEGORY_RENAME`, `CATEGORY_DEACTIVATE`, `CATE
 
 | Method | Path | Who can call | Query | Success | Errors | FR |
 |---|---|---|---|---|---|---|
-| GET | /users | staff | `role` (repeatable: `?role=AGENT&role=ADMIN`) | 200 `User[]` sorted by name | 400 bad role, 403 requester | FR-16 (assignee picker), Staff screen |
+| GET | /users | staff | `role` (repeatable: `?role=AGENT&role=ADMIN`) | 200 `User[]` sorted by name | 400 bad role, 403 requester | FR-16 (assignee picker), Users screen |
 | PATCH | /users/:id/role | admin | `{ role }`: `REQUESTER` or `AGENT` | 200 `User` | 400 `ADMIN` as the role, an admin as the target, your own account, or an agent with assigned tickets that are not CLOSED; 403 agent or requester; 404 unknown | FR-52 |
 | POST | /users/:id/reset-password | admin | – | 200 `{ user: User, temporaryPassword }` (user now has `mustChangePassword: true`) | 400 own account, 403 agent or requester, 404 unknown | FR-51 |
 
-There is no user create or delete beyond `/auth`. Admin accounts come only from the seed; the role change above only switches between REQUESTER and AGENT and writes `USER_ROLE_CHANGE` (old and new role). The reset generates a random 10-character `temporaryPassword` (letters and digits, no look-alike characters such as 0/O or 1/l), stores only its bcrypt hash, returns it **once** in the response, and writes `USER_PASSWORD_RESET` without it. When that user then calls `POST /auth/change-password`, a new password equal to the temporary one → 400.
+There is no user create or delete beyond `/auth`. Admin accounts come only from the seed; the role change above only switches between REQUESTER and AGENT and writes `USER_ROLE_CHANGE` (old and new role). The reset generates a random 10-character `temporaryPassword` (letters and digits, no look-alike characters such as 0/O or 1/l), stores only its argon2 hash, returns it **once** in the response, and writes `USER_PASSWORD_RESET` without it. When that user then calls `POST /auth/change-password`, a new password equal to the temporary one → 400.
 
 ### Activity log
 
@@ -364,7 +364,7 @@ TAG_CREATE  TAG_RENAME  TAG_DEACTIVATE  TAG_ACTIVATE  TAG_DELETE
 
 ## Screens → endpoints
 
-The pages of the Vue app (`frontend/src/router/index.ts`) and the API calls each one makes. A page URL such as `/staff` is a frontend route, not an endpoint. ⏳ marks a screen from the SPEC that the frontend does not have yet.
+The pages of the Vue app (`frontend/src/router/index.ts`) and the API calls each one makes. A page URL such as `/inbox` is a frontend route, not an endpoint. ⏳ marks a screen from the SPEC that the frontend does not have yet.
 
 | Screen (SPEC order) | Frontend route | Who sees it | API calls |
 |---|---|---|---|
@@ -379,7 +379,7 @@ The pages of the Vue app (`frontend/src/router/index.ts`) and the API calls each
 | 10. Agent ticket | `/tickets/:id` | staff | as screen 7, plus `GET /users?role=AGENT&role=ADMIN` (assignee picker), `PATCH /tickets/:id` (`status`, `assigneeId`), `DELETE /tickets/:id` (admin) |
 | 11. Categories and tags ⏳ | `/catalog` | staff | `GET`, `POST`, `PATCH`, `DELETE` on `/categories` and `/tags` |
 | 12. Activity log ⏳ | `/activity` | staff | `GET /activity-logs` |
-| Staff | `/staff` | admin | `GET /users`, `PATCH /users/:id/role` (Make agent / Make requester), `POST /users/:id/reset-password` |
+| Users | `/users` | admin | `GET /users`, `PATCH /users/:id/role` (Make agent / Make requester), `POST /users/:id/reset-password` |
 | 13. Not found | any other URL | anyone | none |
 | Every page | – | logged in | `GET /auth/me` when the app starts with a saved token |
 
@@ -393,7 +393,7 @@ Choices the SPEC did not settle, or where this contract changed it. Each one is 
 4. **Two list endpoints:** `GET /tickets/mine` for anyone, `GET /tickets` for staff only (403 for a requester, FR-15). In the controller, `@Get('mine')` comes before `@Get(':id')`.
 5. **Hiding a comment is `DELETE /comments/:id`** (204). The row stays for the activity log; the API returns it as `body: null, hidden: true` and the UI shows "Comment removed".
 6. **Register does not sign in.** `POST /auth/register` returns 201 with the user and no token; the client then calls `POST /auth/login`.
-7. **Passwords are 8 to 72 characters** (72 is the bcrypt limit).
+7. **Passwords are 8 to 72 characters** (argon2 has no limit of its own; 72 keeps a huge password from slowing the hashing).
 8. **Tree nodes cannot be moved.** `parentId` is set only on create, so the trees can never contain a loop (FR-28).
 9. **Any agent or admin comment after it**, public or internal, ends the author's edit window (FR-43). Each comment carries `canEdit` for the caller.
 10. **Lists are sorted newest first** (`createdAt` desc).
