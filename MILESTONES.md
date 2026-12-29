@@ -30,7 +30,7 @@ Ticket and Tag are N-N: one ticket can carry several tags (Year 1, Building J) a
 
 **Where is the token stored in the browser, and what attack does that choice protect against or expose?**
 
-_(Answer when M3 is ready.)_
+The token is in `localStorage`, under `helpdesk.session`, and only `services/session.ts` reads or writes it. Axios adds it to each request as an `Authorization: Bearer` header. This protects against CSRF: the browser never sends `localStorage` by itself, as it does with a cookie, so another site cannot make a request as the signed-in user. It exposes the token to XSS: any script that runs on our page can read it and use it from somewhere else. To lower that risk, Vue escapes the text users write (we never use `v-html`), and the token lasts 15 minutes. That limits the damage but does not prevent the theft. An HttpOnly cookie would hide the token from scripts, but it would need CSRF protection. We chose `localStorage` because it is simpler and the user stays signed in after a page refresh.
 
 ---
 
